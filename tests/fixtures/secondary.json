@@ -1,0 +1,8 @@
+[
+  {"eligible_paise":10000000,"primary_paid_paise":7000000,"secondary_normal_paise":5000000,"secondary_paid_paise":3000000,"patient_paise":0},
+  {"eligible_paise":10000000,"primary_paid_paise":7000000,"secondary_normal_paise":2000000,"secondary_paid_paise":2000000,"patient_paise":1000000},
+  {"eligible_paise":10000000,"primary_paid_paise":7000000,"secondary_normal_paise":3000000,"secondary_paid_paise":3000000,"patient_paise":0},
+  {"eligible_paise":10000000,"primary_paid_paise":10000000,"secondary_normal_paise":3000000,"secondary_paid_paise":0,"patient_paise":0},
+  {"eligible_paise":12345,"primary_paid_paise":0,"secondary_normal_paise":0,"secondary_paid_paise":0,"patient_paise":12345},
+  {"eligible_paise":0,"primary_paid_paise":0,"secondary_normal_paise":0,"secondary_paid_paise":0,"patient_paise":0}
+]

@@ -1,0 +1,186 @@
+"""Read bounded, synthetic assessment statements. Never execute document content."""
+
+import io
+import os
+import re
+import shutil
+import subprocess
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Lock
+from time import monotonic
+from typing import Literal
+
+import pymupdf
+from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import BaseModel
+
+MAX_PAGES = 6
+MAX_PIXELS = 12_000_000
+PDF = "application/pdf"
+TYPES = {"image/jpeg": "JPEG", "image/png": "PNG"}
+LABELS = {
+    "eligible": "Eligible amount",
+    "primary": "Primary paid",
+    "secondary": "Secondary normal",
+}
+LINE = re.compile(
+    r"^(eligible (?:amount|bill|expense)|primary (?:paid|payment)|secondary normal(?: benefit)?)\s*[:=]\s*(.*)$",
+    re.IGNORECASE,
+)
+CURRENCY = re.compile(
+    r"(?:INR|Rs\.?|₹)?\s*([0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,2}(?:,[0-9]{2}){1,3},[0-9]{3})(?:\.([0-9]{1,2}))?",
+    re.IGNORECASE,
+)
+# PyMuPDF cannot be used concurrently by multiple threads.
+_reader = Lock()
+
+
+@dataclass(frozen=True)
+class Document:
+    mime: str
+    data: bytes
+
+
+class Evidence(BaseModel):
+    field: Literal["eligible", "primary", "secondary"]
+    paise: int
+    method: Literal["PDF text", "OCR", "Manual"]
+    document: int | None = None
+    page: int | None = None
+    line: str
+
+
+def parse_inr(value: str) -> int:
+    parts = CURRENCY.fullmatch(value.strip())
+    if not parts:
+        raise ValueError("Use nonnegative INR amounts with up to two decimal places.")
+    rupees = int(parts[1].replace(",", ""))
+    if rupees >= 10**10:
+        raise ValueError("Amount exceeds the demo limit.")
+    return rupees * 100 + int((parts[2] or "").ljust(2, "0"))
+
+
+def ocr(image: Image.Image, deadline: float) -> str:
+    executable = os.getenv("TESSERACT_CMD") or shutil.which("tesseract")
+    if not executable:
+        executable = str(
+            Path(os.getenv("ProgramFiles", "C:/Program Files"))
+            / "Tesseract-OCR/tesseract.exe"
+        )
+    buf = io.BytesIO()
+    ImageOps.autocontrast(ImageOps.exif_transpose(image).convert("L")).save(buf, "PNG")
+    try:
+        result = subprocess.run(
+            [executable, "stdin", "stdout", "-l", "eng", "--psm", "6"],
+            input=buf.getvalue(),
+            capture_output=True,
+            check=True,
+            timeout=min(8, max(0.01, deadline - monotonic())),
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError("Scan timed out. Try a smaller, clearer document.") from None
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError(
+            "OCR is unavailable. Check Tesseract or use a text PDF."
+        ) from None
+    return result.stdout.decode("utf-8", errors="replace")
+
+
+def pages(doc: Document, remaining: int, deadline: float) -> Iterator[tuple[str, str]]:
+    if doc.mime in TYPES:
+        with Image.open(io.BytesIO(doc.data), formats=[TYPES[doc.mime]]) as image:
+            if (
+                image.width * image.height > MAX_PIXELS
+                or getattr(image, "n_frames", 1) != 1
+            ):
+                raise ValueError("Use a single image up to 12 megapixels.")
+            yield "OCR", ocr(image, deadline)
+        return
+    if doc.mime != PDF or not doc.data.startswith(b"%PDF-"):
+        raise ValueError("Choose a valid PDF, PNG or JPEG.")
+    with pymupdf.open(stream=doc.data, filetype="pdf") as pdf:
+        if pdf.needs_pass or not pdf.page_count:
+            raise ValueError("Use a readable, unlocked PDF.")
+        if pdf.page_count > remaining:
+            raise ValueError("Use at most six pages in total.")
+        for page in pdf:
+            text = page.get_text()
+            if text.strip():
+                yield "PDF text", text
+            else:
+                width, height = page.rect.width, page.rect.height
+                if max(width, height) > 4000 or width * height * 4 > MAX_PIXELS:
+                    raise ValueError("Scanned page is too large. Reduce the page size.")
+                pix = page.get_pixmap(dpi=144, colorspace=pymupdf.csGRAY)
+                yield (
+                    "OCR",
+                    ocr(
+                        Image.frombytes("L", (pix.width, pix.height), pix.samples),
+                        deadline,
+                    ),
+                )
+
+
+def extract(documents: list[Document]) -> list[Evidence]:
+    if not _reader.acquire(timeout=2):
+        raise ValueError("Another document is being read. Please retry shortly.")
+    try:
+        return _read_all(documents, monotonic() + 20)
+    except (
+        pymupdf.FileDataError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        RuntimeError,
+        SyntaxError,
+        OverflowError,
+    ):
+        raise ValueError(
+            "Unreadable document. Check its format and try a clearer copy."
+        ) from None
+    finally:
+        _reader.release()
+
+
+def _read_all(documents: list[Document], deadline: float) -> list[Evidence]:
+    evidence: list[Evidence] = []
+    remaining = MAX_PAGES
+    for number, doc in enumerate(documents, 1):
+        if not remaining:
+            raise ValueError("Use at most six pages in total.")
+        if doc in documents[: number - 1]:
+            raise ValueError("Duplicate document. Remove the extra copy.")
+        for page, (method, text) in enumerate(pages(doc, remaining, deadline), 1):
+            remaining -= 1
+            if monotonic() > deadline or len(text) > 100_000:
+                raise ValueError(
+                    "Document processing limit exceeded. Try a smaller file."
+                )
+            start = len(evidence)
+            for raw in text.splitlines():
+                line = raw.strip()
+                match = LINE.fullmatch(line)
+                if match:
+                    field = match[1].lower().split()[0]
+                    if any(e.document == number and e.field == field for e in evidence):
+                        raise ValueError(
+                            f"Repeated {LABELS[field]} in document {number}. Check for duplicates."
+                        )
+                    evidence.append(
+                        Evidence(
+                            field=field,
+                            paise=parse_inr(match[2]),
+                            method=method,
+                            document=number,
+                            page=page,
+                            line=line,
+                        )
+                    )
+            if len(evidence) == start:
+                raise ValueError(
+                    f"Document {number}, page {page} has no readable assessment fields. "
+                    "Check the required labels under How it works."
+                )
+    return evidence

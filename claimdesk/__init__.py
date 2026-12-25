@@ -1,0 +1,1 @@
+"""ClaimDesk local assessment demo."""

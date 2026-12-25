@@ -1,0 +1,8 @@
+---
+name: verify-cob
+description: Verify ClaimDesk assessment calculations, units and boundary behavior when changing the financial engine or mapping its results.
+---
+
+1. Read docs/assessment.md. Establish units and which terms have already been applied upstream. Keep insurer-specific assumptions separate.
+2. Run `python -m pytest -q tests/test_finance.py` and the API tests. Independently choose a different bill in paise. Check secondary normal one paise below, equal to and above the remaining balance.
+3. Expect exact conservation, zero or positive patient share, secondary capped at both bounds and no reapplication of plan terms. Reject invalid types and out-of-range amounts. Compare the displayed INR with the response. Report the smallest failing input and preserve the supplied fixture.

@@ -1,0 +1,38 @@
+# Phase 1 handoff
+
+## Implemented
+
+The starter contained engineering guidance, one extraction prompt draft, one review skill and six financial examples. Baseline pytest found zero runnable tests. Inspection found no application, Sen household dataset, Git metadata, agent graph, PDF output generator or audio renderer.
+
+Phase 1A and 1B deliver an offline customer entry workflow. The user chooses a synthetic document, one of three sample PDFs, or manual entry. The backend reads the evidence, requests missing amounts and calculates the assessment split. Results show the source, question, chart, calculation and page evidence. Starting again clears the analysis. All six original financial examples remain in their original fixture.
+
+## Verification record
+
+| Check | Observed result |
+| --- | --- |
+| Python 3.12.2 environment, Node 22.19.0, npm 10.9.3, English Tesseract | Local service ran with no model setup |
+| `python -m pytest -q` | 53 passed. Includes real native-PDF extraction and actual Tesseract calls for PNG, JPEG and scanned PDF |
+| `ruff check claimdesk samples tests`, `python -m pip check` | Passed |
+| `npm --prefix frontend run build` | TypeScript and Vite production build passed |
+| `npm --prefix frontend test` | Eight Chrome journeys passed across desktop 1440×960 and mobile 390×844. Screenshots inspected under local-output |
+| Python isolated standard-library run | Bill 10,734 paise, primary 7,500 and secondary normal 2,001 returned patient 1,233. At secondary normal 3,234 it returned zero |
+| New browser-generated scan | OCR read ₹5,382. Adding ₹3,859 and ₹1,100 after clarification produced ₹423. The UI showed the OCR source and both manual sources |
+| Runtime review | No test-fixture references in application code. Source scan found no matches for the checked common credential patterns. Six project skills passed front-matter validation |
+
+Initial red tests reproduced missing modules. The first OCR scan fixture exceeded the size limit and was compressed. The production build revealed a font import mismatch. Browser assertions were narrowed to the bill heading and the upload warning was moved into the mobile viewport. Three regression cases led to fixes for unsupported coverage questions and patient-share routing.
+
+## Boundaries and outstanding work
+
+This phase accepts English labelled inputs for one bill. An OCR digit error can still reconcile. Page evidence and the scan warning let the user check the original. A hybrid PDF page with native text and a scanned region can require manual review. The text router supports common cost questions. Persisted analyses, insurer eligibility, deductibles, policy citations, seven graph roles, model-assisted intake, generated letters, Sankey and audio are future milestones. Live model, insurer and external submission tests were outside this phase.
+
+The local setup reused the provided Python environment. A fresh Git checkout and CI were not tested. Starlette's TestClient emits an HTTPX deprecation warning. Vite reports ignored Lucide client directives. These checks completed successfully.
+
+## Files
+
+- Application and build configuration in claimdesk/, requirements.txt, .env.example, frontend/src/, frontend/index.html, frontend/tsconfig.json, frontend/vite.config.ts and frontend/package*.json.
+- Brand artwork and three synthetic input PDFs in frontend/public/. Reproducible sample builder in samples/build.py.
+- Backend tests in tests/test_finance.py and tests/test_api.py. Browser tests in frontend/tests/journey.spec.ts and frontend/playwright.config.ts.
+- Updated .gitignore, AGENTS.md, START-HERE.md and review-claim-change. Added the five other requested project skills under .agents/skills/.
+- README.md and docs/PRD.md, architecture.md, API_CONTRACTS.md, DECISIONS.md, TEST_PLAN.md, TASKS.md and PROGRESS.md. The existing assessment.md remains the business rule specification. Data lifecycle and the decision against persistence are recorded in architecture.md.
+
+Next implement P01 in [the backlog](TASKS.md). Establish two versioned synthetic policy profiles, test their normal benefits independently, verify payer order and hold the estimate on provider timeouts before integrating the results with this ledger.
