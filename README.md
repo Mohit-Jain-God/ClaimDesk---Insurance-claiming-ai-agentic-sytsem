@@ -39,3 +39,9 @@ npm --prefix frontend test
 Browser tests use installed Google Chrome and save synthetic screenshots under `local-output/`. Rebuild after frontend edits and restart Uvicorn after backend edits. To regenerate the input PDFs, run `python samples/build.py` before building.
 
 See [the architecture](docs/architecture.md), [API contract](docs/API_CONTRACTS.md), [assessment rule](docs/assessment.md), [backlog](docs/TASKS.md) and [verification record](docs/PROGRESS.md).
+
+## Stage 2 intelligence workspace
+
+To make Gemini available, configure the ignored root `.env` as described in [the live setup guide](docs/INTELLIGENCE.md). Start the backend with `python -m uvicorn claimdesk.api:app --host 127.0.0.1 --port 8000 --no-access-log --env-file .env`. Select the authorization checkbox after entering the question or choosing the synthetic file. Each request defaults to local processing.
+
+From the same Python environment, install the updated requirements, run `python -m samples.setup_embeddings` once to obtain the public model, then `python -m samples.policy_demo` to index the synthetic edition used in the browser tests. Build and serve the app as above. Choose **Open document & policy workspace** on the home page. See [intelligence setup, permissions and limitations](docs/INTELLIGENCE.md).

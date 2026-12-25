@@ -75,6 +75,11 @@ def ocr(image: Image.Image, deadline: float) -> str:
         result = subprocess.run(
             [executable, "stdin", "stdout", "-l", "eng", "--psm", "6"],
             input=buf.getvalue(),
+            env={
+                k: v
+                for k, v in os.environ.items()
+                if k.upper() not in {"GEMINI_API_KEY", "GOOGLE_API_KEY"}
+            },
             capture_output=True,
             check=True,
             timeout=min(8, max(0.01, deadline - monotonic())),

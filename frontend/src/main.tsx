@@ -4,11 +4,13 @@ import { CircleHelp, X, ShieldCheck } from 'lucide-react'
 import '@fontsource-variable/inter'
 import { Home } from './Home'
 import { Dashboard } from './Dashboard'
+import { Intelligence } from './Intelligence'
 import type { Report } from './api'
 import './styles.css'
 
 function App() {
   const [report, setReport] = useState<Report>()
+  const [workspace, setWorkspace] = useState(false)
   const help = useRef<HTMLDialogElement>(null)
   function navigate(next?: Report) {
     setReport(next)
@@ -18,14 +20,16 @@ function App() {
   return <>
     <header><div className="frame nav">
       <div className="brand"><img src="/mark.svg" alt="" width="32"/>ClaimDesk</div>
-      <span className="mode"><i/>Local mode</span>
+      <span className="mode"><i/>{workspace?'Intelligence workspace':'Local mode'}</span>
       <button className="help" onClick={() => help.current?.showModal()} aria-label="How it works">
         <CircleHelp size={18}/><span>How it works</span>
       </button>
     </div></header>
     <main className="frame">
-      {report ? <Dashboard report={report} reset={() => navigate()}/> :
-        <Home complete={navigate} showHelp={() => help.current?.showModal()}/>}
+      {workspace ? <Intelligence back={() => {setWorkspace(false);navigate()}}/> :
+        report ? <Dashboard report={report} reset={() => navigate()}/> :
+        <><Home complete={navigate} showHelp={() => help.current?.showModal()}/>
+          <button className="workspace-entry" onClick={()=>{setWorkspace(true);window.scrollTo(0,0)}}>Open document &amp; policy workspace →</button></>}
     </main>
     <footer className="frame"><ShieldCheck size={16}/> Simulation only · No claims are submitted</footer>
     <dialog ref={help} aria-labelledby="help-heading">

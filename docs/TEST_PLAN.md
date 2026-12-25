@@ -13,3 +13,5 @@ Run the commands in README.md from the project root. Use synthetic material only
 The pending-state browser test holds a request in the test harness, observes the disabled button and forwards the original request to the running server. Other journeys use the normal request path. Inspect the screenshots alongside the assertions. Check a changed bill independently from the supplied examples.
 
 Future policy tests require independent examples of order, sublimits, exhaustion and provider timeout. Before introducing a model, test schema errors, unsafe document instructions, missing citations and bounded retries. Before releasing generated outputs, compare all amounts to the ledger and open or play each artifact.
+
+Run the intent, intake, coding, layout, registry, provider, policy and Stage 2 recovery suites through the normal pytest command. The new browser journey reads a document, submits a multi-intent question, retrieves an edition-scoped answer and follows the PDF source. The reproducible retrieval measurement is separate from the default suite.

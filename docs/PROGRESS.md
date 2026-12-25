@@ -36,3 +36,17 @@ The local setup reused the provided Python environment. A fresh Git checkout and
 - README.md and docs/PRD.md, architecture.md, API_CONTRACTS.md, DECISIONS.md, TEST_PLAN.md, TASKS.md and PROGRESS.md. The existing assessment.md remains the business rule specification. Data lifecycle and the decision against persistence are recorded in architecture.md.
 
 Next implement P01 in [the backlog](TASKS.md). Establish two versioned synthetic policy profiles, test their normal benefits independently, verify payer order and hold the estimate on provider timeouts before integrating the results with this ledger.
+
+## Stage 2 on feature/ai-intelligence
+
+Phase 1 is now committed in the local repository. Stage 2 began from a clean tree at 45f7280. The baseline reproduced 53 Python tests and eight Chrome journeys. The provider and prompt contracts, local intent and INR normalization, multimodal preview, review-only coding and policy retrieval have been implemented and exercised. The local application includes a document and policy workspace. The financial assessment remains a separate deterministic workflow.
+
+The initial Stage 2 backend run passed 144 tests. The synthetic retrieval evaluation found the expected clause in the top three for 15/15 questions. All 19 returned quotes matched the cited pages. After adding runtime source-page verification, a warm run averaged 64.2 ms per query. Independent ground-truth review is pending. The inspected PRUHealth prospectus requires product identifier reconciliation before indexing.
+
+Detailed commands, milestone state, limitations and suggested Git boundaries are in [STAGE_2_HANDOFF.md](STAGE_2_HANDOFF.md).
+
+The production build passed. Chrome passed 10/10 journeys across desktop and mobile, including all eight original journeys. Ruff, pip dependency checks, eight skill checks and Git whitespace checks passed. The Stage 2 work remains uncommitted on feature/ai-intelligence.
+
+### Live Gemini verification
+
+Authorized synthetic tests passed for Gemini 3.1 Flash-Lite intent classification, PDF evidence extraction and native policy function selection. A second two-person question passed through the running FastAPI endpoint. The server reports live configuration available and local mode by default. Consent is required for each external request. The revised backend suite passed 146 tests. See the handoff for initial failures, fixes, token counts and scope.
