@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
 TASKS = {
+    "plan": "supervisor.md",
     "intent": "intent.md",
     "vision": "vision.md",
     "select_policy_evidence": "policy-evidence.md",
@@ -87,10 +88,21 @@ class Gemini:
                     }
                 }
             )
+        instruction = (PROMPTS / TASKS[task]).read_text(encoding="utf8")
+        if task == "plan":
+            for role in (
+                "document",
+                "coding",
+                "insurance",
+                "cob",
+                "critic",
+                "communication",
+            ):
+                instruction += "\n" + (PROMPTS / f"{role}.md").read_text(
+                    encoding="utf8"
+                )
         body = {
-            "systemInstruction": {
-                "parts": [{"text": (PROMPTS / TASKS[task]).read_text(encoding="utf8")}]
-            },
+            "systemInstruction": {"parts": [{"text": instruction}]},
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {
                 "temperature": cfg.temperature,

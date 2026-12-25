@@ -21,3 +21,5 @@ Build a local educational demo using fictional patients and mock insurance APIs.
 - Verify changed behavior with at least one unfamiliar input. Report changed files, commands run, results, checks skipped and why. Never present mocked execution as a live run.
 
 For Stage 2 keep policy index artifacts in local-output/. Scope retrieval to one explicit edition, verify citations against original pages and distinguish OCR text, documented codes and review-only model or reference suggestions.
+
+For Stage 3 read docs/AGENT_ARCHITECTURE.md and docs/INSURANCE_API.md. Preserve case isolation, revision checks, evidence holds and independent ledger verification. Run tests/test_orchestration.py and tests/test_case_guards.py for graph changes, tests/test_coordination.py for math, and tests/measure_stage3.py for local evaluation. Keep generated case data in local-output/. Distinguish mocked planning from authorized live runs.

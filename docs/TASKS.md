@@ -30,3 +30,8 @@
 | M12 | P0 | Reproduction instructions and audit | M11 | Local verification and handoff recorded |
 | S2-V | P1 | Authorized Gemini intent, PDF and citation checks | M2, M7 | Three live checks and a distinct end-to-end API request passed |
 | S2-P | P1 | Resolve prospectus product identifiers and independently review labels | M7, M11 | Pending issuer clarification and independent review |
+| S3 M1–6 | P0 | Typed planner, tools, graph, checkpoints | S2 | Local and mocked verification passed |
+| S3 M7–10 | P0 | Fictional providers and campus calculations | M1 | Tested with independent reference |
+| S3 M11–14 | P0 | Critic, correction, timeline and case UI | M6, M10 | Holds and resume verified |
+| S3 M15–16 | P0 | Regression, measurement and handoff | M14 | See STAGE_3_HANDOFF.md |
+| Product rules | P1 | Verified schedule and permitted priority choices | S2-P | Blocked on reviewed product terms |

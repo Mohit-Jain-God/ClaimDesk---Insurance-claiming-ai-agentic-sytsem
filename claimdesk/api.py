@@ -9,19 +9,27 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from .analysis import Inputs, Result, analyze
+from .cases import router as cases
 from .documents import Document
+from .insurers import router as insurers
 from .intelligence_api import router
 from .provider import ProviderError
 
 app = FastAPI(title="ClaimDesk", docs_url=None, redoc_url=None)
 MAX_FILE = 5 * 1024 * 1024
 app.include_router(router)
+app.include_router(cases)
+app.include_router(insurers)
 
 
 @app.middleware("http")
 async def bound_intelligence_requests(request, call_next):
-    if request.url.path.startswith("/api/intelligence") and request.method == "POST":
-        length = request.headers.get("content-length", "")
+    if request.url.path.startswith(
+        ("/api/intelligence", "/api/cases")
+    ) and request.method in ("POST", "DELETE"):
+        length = request.headers.get(
+            "content-length", "0" if request.method == "DELETE" else ""
+        )
         if not length.isdecimal() or int(length) > MAX_FILE * 3 + 65536:
             return JSONResponse(
                 {"detail": "Request exceeds intake limit."}, status_code=413

@@ -45,3 +45,7 @@ See [the architecture](docs/architecture.md), [API contract](docs/API_CONTRACTS.
 To make Gemini available, configure the ignored root `.env` as described in [the live setup guide](docs/INTELLIGENCE.md). Start the backend with `python -m uvicorn claimdesk.api:app --host 127.0.0.1 --port 8000 --no-access-log --env-file .env`. Select the authorization checkbox after entering the question or choosing the synthetic file. Each request defaults to local processing.
 
 From the same Python environment, install the updated requirements, run `python -m samples.setup_embeddings` once to obtain the public model, then `python -m samples.policy_demo` to index the synthetic edition used in the browser tests. Build and serve the app as above. Choose **Open document & policy workspace** on the home page. See [intelligence setup, permissions and limitations](docs/INTELLIGENCE.md).
+
+## Stage 3 coordination
+
+Install the updated requirements and rebuild the frontend. Run one local Uvicorn worker. Open [Coordinate two plans](http://127.0.0.1:8000/#coordination) and try the household or missing-schedule example. All local campus calculations work without a Gemini key. Only fictional inputs are supported. See the [orchestration guide](docs/AGENT_ARCHITECTURE.md), [walkthrough](docs/HUMAN_IN_THE_LOOP.md) and [verification record](docs/STAGE_3_HANDOFF.md).
