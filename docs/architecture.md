@@ -16,3 +16,7 @@ The production build and API share one loopback origin. React holds the current 
 **Execution limits.** A process-local lock serializes document parsing because PyMuPDF uses shared native state. OCR uses a subprocess, English language data and a per-invocation timeout. The parser checks a shared time budget between pages. Native PDF parsing runs in process and lacks a hard wall-clock kill switch. Browser requests have a 35-second timeout.
 
 **Model and policy boundaries.** The current question router matches phrases. It can select a cost explanation or report unsupported intent. It cannot change values. The supplied document-extraction prompt is a draft for the model phase. Future tool schemas, prompt loading, policy retrieval and graph routing belong behind the server boundary.
+
+## Stage 2 implementation
+
+The new intelligence router owns document review, intent classification, policy edition indexing and scoped retrieval. SQLite now persists policy PDFs and vectors. Medical previews and the cost calculation still use request-scoped state. Tool contracts, model boundaries and retrieval flow are described in [INTELLIGENCE.md](INTELLIGENCE.md).

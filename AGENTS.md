@@ -19,3 +19,5 @@ Build a local educational demo using fictional patients and mock insurance APIs.
 - From the repository root with the Python 3.12 environment active run `python -m pytest -q`, `ruff check claimdesk samples tests` and `npm --prefix frontend run build`. With the current build served on loopback port 8000 run `npm --prefix frontend test`. See README.md for prerequisites.
 - Update docs/TASKS.md and docs/PROGRESS.md for completed work. Explain new dependencies, decisions and any changed setup commands.
 - Verify changed behavior with at least one unfamiliar input. Report changed files, commands run, results, checks skipped and why. Never present mocked execution as a live run.
+
+For Stage 2 keep policy index artifacts in local-output/. Scope retrieval to one explicit edition, verify citations against original pages and distinguish OCR text, documented codes and review-only model or reference suggestions.
