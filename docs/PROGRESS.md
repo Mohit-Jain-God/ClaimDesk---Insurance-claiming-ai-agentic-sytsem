@@ -1,5 +1,11 @@
 # ClaimDesk progress
 
+## GitHub walkthrough · 28 December 2026
+
+The [README](../README.md) follows an employee question through officer review and shows separate reimbursement, settlement and two-plan examples. Six desktop captures in `docs/assets/walkthrough/` use the local app with synthetic inputs. The historical case demo moved to [its own guide](ARCHIVED_DEMO.md). The [discharge invoice](../samples/interview/discharge.pdf) is included so the start guide works on a fresh clone. Added binary file attributes to preserve PDFs and media.
+
+Checked the local reimbursement query and the seven-role sample in Chrome, reviewed the screenshot contents and ran `ruff check claimdesk samples tests`. The workplace screenshots come from the isolated desktop journey recorded below. No new dependencies or API changes. Full test suites, mobile, live provider calls, Docker and deployment were outside this documentation pass.
+
 ## Desktop usability · 28 December 2026
 
 Updated `frontend/src/Support.tsx`, `Records.tsx`, `Guided.tsx`, `Group.tsx` and their matching stylesheets. Home separates a public policy question from workplace sign-in. The library shows the answer, next step and source pages together. Editing restores the original question, while a new question starts blank. Changes clear prior results and Gemini permission. The treatment form points to missing input before starting an investigation. Workplace access explains each role and employees can start with an editable question while keeping review optional. Updated `START-HERE.md` and `docs/TASKS.md`. No dependency, API, financial rule or launch changes.
@@ -97,7 +103,7 @@ The earlier fictional scan missed a real failure. This follow-up used only the u
 Reproduced missed totals on a fictional two-table invoice and a tilted JPEG before the change. Updated `claimdesk/bill_summary.py`, `intake.py`, `document_review.py` and `finance.py` to separate charge totals, receipt totals and outstanding amounts. An overlapping deposit, conflicting reading or unreconciled scanned balance stops release. `frontend/src/Support.tsx` and `support.css` add a zoomable local image preview and a separate manual calculation. See the [usage guide](../START-HERE.md), [API contract](API_CONTRACTS.md) and backlog. Uses existing Pillow, NumPy and Tesseract. No setup changes.
 
 - `python -m pytest -q tests/test_bill_summary.py tests/test_document_review.py tests/test_layouts.py tests/test_api.py --tb=short` passed 42 checks. The tilted image used actual local OCR. OCR disagreement tests use controlled reader output. Ruff passed on the five changed Python files.
-- `npm --prefix frontend run build` passed. `npm --prefix frontend test -- --project=desktop support.spec.ts -g "Scanned summary"` with the records flag passed in Chrome at 1440 × 960. The [screenshot](../local-output/summary-check.png) preceded a small reduction in preview zoom to show more of the row labels. The rebuilt loopback site responded 200 and checked a renamed synthetic image at ₹60,400.00.
+- `npm --prefix frontend run build` passed. `npm --prefix frontend test -- --project=desktop support.spec.ts -g "Scanned summary"` with the records flag passed in Chrome at 1440 × 960. The screenshot (local only, `summary-check.png`) preceded a small reduction in preview zoom to show more of the row labels. The rebuilt loopback site responded 200 and checked a renamed synthetic image at ₹60,400.00.
 - Only the visible layout of the supplied image informed the fixtures. No patient record was submitted to the application or an external service. Automatic extraction of that particular photo is unverified. Full suites and mobile were skipped for the requested light desktop pass. Git and Docker remain on hold.
 
 ## Discharge review · 27 December 2026
@@ -109,8 +115,8 @@ Changed `claimdesk/{document_review,finance,intake,policy}.py`, `frontend/src/{S
 Focused verification from the repository root used these commands.
 
 - `python -m pytest -q tests/test_document_review.py tests/test_policy.py::test_procedure_vs_equipment --tb=short` reproduced the original failures, then passed all five checks. Ruff format and check passed for the six changed Python files.
-- `npm --prefix frontend run build` succeeded. With the records launcher on port 8000 and `CLAIMDESK_RECORDS_TEST=1`, `npm --prefix frontend test -- --project=desktop support.spec.ts` passed both checks, including replacement of a receipt by an approval. [Desktop result](../local-output/reconciled.png).
-- `python -X utf8 local-output/patient_walkthrough.py` used synthetic cases and locally indexed policy documents. See the [post-change log](../local-output/patient_after.log). Checked the guide invoice on loopback with the requested amount blank and ₹40,000. The recorded balance was ₹37,400 in both runs and the second flagged ₹2,600.
+- `npm --prefix frontend run build` succeeded. With the records launcher on port 8000 and `CLAIMDESK_RECORDS_TEST=1`, `npm --prefix frontend test -- --project=desktop support.spec.ts` passed both checks, including replacement of a receipt by an approval. Desktop result (local only, `reconciled.png`).
+- `python -X utf8 local-output/patient_walkthrough.py` used synthetic cases and locally indexed policy documents. See the post-change log (local only, `patient_after.log`). Checked the guide invoice on loopback with the requested amount blank and ₹40,000. The recorded balance was ₹37,400 in both runs and the second flagged ₹2,600.
 - No live model calls, external submissions or participant interviews. Full suites and mobile were skipped for the requested light desktop pass. Git status and Docker remain on hold.
 
 ## Seven-role coverage workflow · 27 December 2026

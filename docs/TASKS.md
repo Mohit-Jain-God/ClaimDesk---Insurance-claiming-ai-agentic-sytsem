@@ -1,5 +1,9 @@
 # Development backlog
 
+## Repository walkthrough
+
+- Added an illustrated employee and officer handoff, three reproducible questions and cost examples, the seven-role run and local setup to the [README](../README.md). Kept earlier demo artefacts in the [archive](ARCHIVED_DEMO.md).
+
 ## Desktop experience
 
 - Completed the home, policy question, treatment and workplace sign-in pass. The [start guide](../START-HERE.md) covers the two entry points. The next useful feedback is whether a first-time user can find a relevant policy page and tell a private check from a request for officer review without coaching.
