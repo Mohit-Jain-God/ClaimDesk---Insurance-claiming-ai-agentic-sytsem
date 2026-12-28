@@ -1,32 +1,133 @@
+import os
+from functools import lru_cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from . import document_review, group, guided, records
 from .analysis import Inputs, Result, analyze
+from .cases import Store
 from .cases import router as cases
 from .documents import Document
 from .insurers import router as insurers
 from .intelligence_api import router
+from .planning import Request as Analysis
 from .provider import ProviderError
+from .workspace import router as workspace
 
 app = FastAPI(title="ClaimDesk", docs_url=None, redoc_url=None)
 MAX_FILE = 5 * 1024 * 1024
 app.include_router(router)
+app.include_router(records.router)
+app.include_router(guided.router)
+app.include_router(document_review.router)
+app.include_router(group.router)
 app.include_router(cases)
+app.include_router(workspace)
 app.include_router(insurers)
+
+
+def demo():
+    return os.getenv("CLAIMDESK_DEMO") == "1"
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "demo": demo(),
+        "records": records.active(),
+        "guided": records.active(),
+        "document_review": records.active(),
+    }
+
+
+@lru_cache(maxsize=1)
+def example():
+    """Only a fixed, locally evaluated example may cross the demo boundary."""
+    with TemporaryDirectory() as directory:
+        db = Store(Path(directory))
+        try:
+            key = str(uuid4())
+            req = Analysis.model_validate(
+                {
+                    "question": "How much will I pay?",
+                    "sample": True,
+                    "entries": [
+                        {
+                            "member_id": "M101",
+                            "treatment": "physiotherapy",
+                            "bill": {"gross": 3000000},
+                        },
+                        {
+                            "member_id": "M102",
+                            "treatment": "ACL reconstruction",
+                            "bill": {"gross": 45000000},
+                        },
+                    ],
+                }
+            )
+            db.claim(key, -1)
+            db.execute(key, req)
+            view = db.snapshot(key)
+            if view["status"] != "COMPLETED":
+                raise HTTPException(503, "Example unavailable.")
+            return {k: view[k] for k in ("sources", "output", "totals")}
+        finally:
+            db.conn.close()
+
+
+@app.get("/api/demo")
+def public_example():
+    if not demo():
+        raise HTTPException(404)
+    return example()
 
 
 @app.middleware("http")
 async def bound_intelligence_requests(request, call_next):
-    if request.url.path.startswith(
-        ("/api/intelligence", "/api/cases")
-    ) and request.method in ("POST", "DELETE"):
+    path = request.url.path
+    if records.active():
+        host = request.url.hostname
+        origin = request.headers.get("origin")
+        if (
+            host not in {"localhost", "127.0.0.1", "127.0.0.2", "::1"}
+            or (origin and origin != str(request.base_url).rstrip("/"))
+            or request.headers.get("sec-fetch-site") == "cross-site"
+        ):
+            return JSONResponse({"detail": "Use the local workspace."}, status_code=403)
+        if (
+            not (
+                path in {"/", "/index.html", "/health", "/mark.svg", "/illustration.svg", "/api/analyze"}
+                or path.startswith(("/api/records/", "/api/intelligence/", "/assets/"))
+            )
+            or ".." in path
+            or "\\" in path
+            or path.startswith("/assets/Legacy-")
+        ):
+            return JSONResponse(
+                {"detail": "Unavailable in records mode."}, status_code=404
+            )
+    elif path.startswith("/api/records/"):
+        return JSONResponse({"detail": "Use the records workspace."}, status_code=404)
+    if demo() and not (
+        request.method in {"GET", "HEAD"}
+        and (
+            path in {"/", "/index.html", "/health", "/api/demo", "/mark.svg"}
+            or path.startswith("/assets/")
+        )
+    ):
+        return JSONResponse({"detail": "Synthetic read-only demo."}, status_code=403)
+    if path.startswith("/api/") and request.method in ("POST", "DELETE"):
         length = request.headers.get(
             "content-length", "0" if request.method == "DELETE" else ""
         )
@@ -37,11 +138,26 @@ async def bound_intelligence_requests(request, call_next):
         origin = request.headers.get("origin")
         if origin and urlsplit(origin).hostname not in {
             "127.0.0.1",
+            "127.0.0.2",
             "localhost",
             "::1",
         }:
             return JSONResponse({"detail": "Use the local workspace."}, status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    if path.startswith("/api/") or path in {"/", "/health", "/index.html"}:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_failure(request, error):
+    # FastAPI's default error includes input values and sometimes the whole body.
+    return JSONResponse(
+        {"detail": "Check request fields, types and limits."}, status_code=422
+    )
 
 
 @app.exception_handler(ProviderError)

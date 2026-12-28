@@ -1,6 +1,7 @@
 """Case-local, single-process SQLite store with atomic revision claims."""
 
 import json
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -14,6 +15,7 @@ from langgraph.types import Command
 from pydantic import UUID4, ValidationError
 from starlette.datastructures import UploadFile
 
+from .conversation import details, fill, initial, totals
 from .planning import Request as Analysis
 from .workflow import Workflow, now
 
@@ -33,6 +35,11 @@ class Store:
             CREATE TABLE IF NOT EXISTS cases(id TEXT PRIMARY KEY,revision INTEGER,status TEXT);
             CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,case_id TEXT,event TEXT);
             CREATE INDEX IF NOT EXISTS timeline ON events(case_id,id);
+            CREATE TABLE IF NOT EXISTS workspace(
+                id TEXT PRIMARY KEY, title TEXT, created TEXT, updated TEXT,
+                summary TEXT, messages TEXT DEFAULT '[]', scenario TEXT,
+                labels TEXT DEFAULT '{}', artifacts TEXT DEFAULT '[]',
+                last_revision INTEGER DEFAULT -1);
             """)
         self.conn = sqlite3.connect(
             root / "checkpoints.sqlite", check_same_thread=False
@@ -67,21 +74,30 @@ class Store:
     def config(self, key):
         return {"configurable": {"thread_id": key}, "recursion_limit": self.steps}
 
-    def claim(self, key, revision):
+    def claim(self, key, revision, edit=False):
         with closing(self.connect()) as con:
+            con.execute("BEGIN IMMEDIATE")
             if revision == -1:
                 n = con.execute(
                     "INSERT OR IGNORE INTO cases VALUES(?,0,'CREATED')", (key,)
                 ).rowcount
             else:
                 n = con.execute(
-                    "UPDATE cases SET revision=revision+1,status='PROCESSING' WHERE id=? AND revision=? AND status IN (?,?)",
-                    (key, revision, *WAIT),
+                    "UPDATE cases SET revision=revision+1,status='PROCESSING' WHERE id=? AND revision=? AND status IN (?,?,?)",
+                    (key, revision, *WAIT, "COMPLETED" if edit else WAIT[0]),
                 ).rowcount
             if not n:
                 raise HTTPException(
                     409, "Case already started or revision no longer waiting."
                 )
+            con.execute(
+                "INSERT OR IGNORE INTO workspace(id,created) VALUES(?,?)", (key, now())
+            )
+            con.execute(
+                "UPDATE workspace SET summary=NULL,scenario=NULL,updated=?,artifacts='[]' WHERE id=?",
+                (now(), key),
+            )
+            con.commit()
 
     def execute(self, key, req, files=(), revision=-1):
         try:
@@ -95,10 +111,37 @@ class Store:
                 (folder / uid).write_bytes(raw)
                 refs.append({"id": uid, "mime": mime})
             fields = {"request": req.model_dump(mode="json"), "uploads": refs}
-            payload = (
-                Command(resume=fields)
-                if revision >= 0
-                else dict(
+            if revision >= 0:
+                previous = self.flow.graph.get_state(self.config(key))
+                if previous.interrupts:
+                    payload = Command(resume=fields)
+                else:
+                    old = previous.values
+                    payload = {
+                        **fields,
+                        "revision": revision + 1,
+                        "status": "PROCESSING",
+                        "uploads": refs or old["uploads"],
+                        "records": [] if refs else old["records"],
+                        "candidate": [],
+                        "output": {},
+                        "validated": False,
+                        "corrections": [
+                            *old["corrections"],
+                            {
+                                "revision": revision + 1,
+                                "source": "user-confirmed",
+                                "replaced_documents": bool(refs),
+                                "fields": [
+                                    k
+                                    for k in fields["request"]
+                                    if old["request"].get(k) != fields["request"][k]
+                                ],
+                            },
+                        ],
+                    }
+            else:
+                payload = dict(
                     case_id=key,
                     session_id=uuid4().hex,
                     revision=0,
@@ -107,7 +150,6 @@ class Store:
                     corrections=[],
                     **fields,
                 )
-            )
             result = self.flow.graph.invoke(payload, self.config(key))
             status = result["status"]
         except Exception as e:  # noqa: BLE001 - background boundary must close failed cases without logging inputs
@@ -124,8 +166,107 @@ class Store:
             status = "FAILED"
         with closing(self.connect()) as con:
             con.execute("UPDATE cases SET status=? WHERE id=?", (status, key))
+        self.snapshot(key)
 
     def snapshot(self, key):
+        view = self.read(key)
+        if not view.get("request") or view["status"] not in (
+            *WAIT,
+            "COMPLETED",
+            "REQUIRES_REVIEW",
+        ):
+            return view
+        view.update(details(view))
+        with closing(self.connect()) as con:
+            con.execute("BEGIN IMMEDIATE")
+            if con.execute(
+                "SELECT revision,status FROM cases WHERE id=?", (key,)
+            ).fetchone() != (view["revision"], view["status"]):
+                return {
+                    "case_id": key,
+                    "status": "PROCESSING",
+                    "events": [],
+                    "revision": view["revision"],
+                }
+            times = [ev["started"] for ev in view["events"]]
+            con.execute(
+                "INSERT OR IGNORE INTO workspace(id,created,updated) VALUES(?,?,?)",
+                (key, min(times, default=now()), max(times, default=now())),
+            )
+            title, raw, scenario, labels, artifacts, last = con.execute(
+                "SELECT title,messages,scenario,labels,artifacts,last_revision FROM workspace WHERE id=?",
+                (key,),
+            ).fetchone()
+            messages = json.loads(raw)
+            req = view["request"]
+            members = [p[0]["patient"] for p in view.get("sources") or [] if p]
+            title = title or (
+                " & ".join(members)
+                + " · "
+                + (
+                    "Household"
+                    if len(members) > 1
+                    else view["resolved"][0]["treatment"] or "Benefits"
+                )
+                if members
+                else req["question"][:70]
+            )
+            if last != view["revision"]:
+                if last >= 0:
+                    messages = [
+                        {
+                            "question": m["question"],
+                            "answer": "Superseded by a correction.",
+                            "revision": m["revision"],
+                        }
+                        for m in messages
+                    ]
+                if (
+                    view.get("corrections")
+                    and view["corrections"][-1]["replaced_documents"]
+                ):
+                    labels = "{}"
+                messages.append(
+                    {
+                        "question": req.get("note") or req["question"],
+                        "answer": initial(view),
+                        "revision": view["revision"],
+                        "mode": req["mode"],
+                        "clauses": view.get("clauses") or None,
+                    }
+                )
+                summary = {
+                    "members": members,
+                    "totals": view["totals"],
+                    "sample": req.get("sample", False),
+                    "pending": messages[-1]["answer"] if view.get("findings") else "",
+                    "documents": len(view.get("records") or []),
+                }
+                con.execute(
+                    "UPDATE workspace SET title=?,messages=?,summary=?,labels=?,last_revision=? WHERE id=?",
+                    (
+                        title,
+                        json.dumps(messages),
+                        json.dumps(summary),
+                        labels,
+                        view["revision"],
+                        key,
+                    ),
+                )
+            con.commit()
+        hypothetical = json.loads(scenario) if scenario else None
+        if hypothetical:
+            hypothetical["totals"] = totals(hypothetical["ledgers"])
+        return dict(
+            view,
+            title=title,
+            messages=messages,
+            scenario=hypothetical,
+            labels=json.loads(labels),
+            artifacts=json.loads(artifacts),
+        )
+
+    def read(self, key):
         with closing(self.connect()) as con:
             row = con.execute(
                 "SELECT revision,status FROM cases WHERE id=?", (key,)
@@ -153,7 +294,15 @@ class Store:
             elif events and events[-1]["agent"] == "Critic":
                 view["status"] = "VALIDATING"
             return view
-        for name in ("findings", "records", "sources", "resolved", "clauses", "codes"):
+        for name in (
+            "findings",
+            "records",
+            "document_groups",
+            "sources",
+            "resolved",
+            "clauses",
+            "codes",
+        ):
             view[name] = state.get(name)
         if status == "COMPLETED" and state.get("validated"):
             view["output"] = state["output"]
@@ -169,7 +318,13 @@ def store():
     with _lock:
         if _instance is None:
             _instance = Store(
-                Path(__file__).resolve().parents[1] / "local-output" / "cases"
+                Path(__file__).resolve().parents[1]
+                / "local-output"
+                / (
+                    "cases-stage4"
+                    if os.getenv("CLAIMDESK_ISOLATED_DEMO") == "1"
+                    else "cases"
+                )
             )
         return _instance
 
@@ -182,12 +337,28 @@ async def submit(
     db: Annotated[Store, Depends(store)],
 ):
     files = []
-    async with request.form(max_files=3, max_fields=2, max_part_size=20000) as form:
+    async with request.form(max_files=3, max_fields=3, max_part_size=20000) as form:
+        for name, value in form.multi_items():
+            if name != "documents" and (
+                name not in {"request", "revision", "edit"}
+                or isinstance(value, UploadFile)
+                or len(form.getlist(name)) != 1
+            ):
+                raise HTTPException(
+                    422, "Supply each case field once and attach files as documents."
+                )
         try:
             req = Analysis.model_validate_json(form["request"])
             revision = int(form.get("revision", -1))
+            edit = form.get("edit") == "true"
             if not -1 <= revision < 3:
                 raise ValueError
+            if req.conversation:
+                req = fill(
+                    req,
+                    req.note or req.question,
+                    has_documents=bool(form.getlist("documents")),
+                )
         except (ValueError, KeyError, ValidationError, TypeError):
             raise HTTPException(
                 422, "Check question, member details and amounts."
@@ -199,9 +370,18 @@ async def submit(
                 or not 0 < (f.size or 0) <= 5242880
             ):
                 raise HTTPException(422, "Supply PDFs, PNGs or JPEGs up to 5 MB each.")
-            files.append((f.content_type, await f.read()))
+            data = await f.read()
+            if not data.startswith(
+                {
+                    "application/pdf": b"%PDF-",
+                    "image/png": b"\x89PNG\r\n\x1a\n",
+                    "image/jpeg": b"\xff\xd8\xff",
+                }[f.content_type]
+            ):
+                raise HTTPException(422, "Choose a valid PDF, PNG or JPEG file.")
+            files.append((f.content_type, data))
     key = str(case_id)
-    db.claim(key, revision)
+    db.claim(key, revision, edit)
     background.add_task(db.execute, key, req, files, revision)
     return {"case_id": key, "revision": revision + 1, "status": "PROCESSING"}
 

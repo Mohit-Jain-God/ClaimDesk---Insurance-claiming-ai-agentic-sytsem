@@ -7,17 +7,19 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
+from . import policy_qa
 from .coding import suggest
-from .contracts import CoverageFinding, DocumentResult, IntentResult
+from .contracts import CoverageFinding, DocumentResult, IntentResult, PolicyExplanation
 from .documents import Document
 from .intake import ALIASES, Proposal, inspect_documents
 from .intent import Intent, grounded_intent
-from .policy import Metadata, catalog, ingest, original, search
-from .provider import Config, Gemini, Strict
+from .policy import Metadata, catalog, ingest, original
+from .provider import Config, Gemini, ProviderError, Strict
+from .records import active, policy_db
 from .tools import invoke
 
 router = APIRouter(prefix="/api/intelligence")
@@ -53,6 +55,8 @@ def status():
 @router.post("/intent", response_model=IntentResult)
 async def intent(query: Question):
 
+    if query.mode == "live" and not query.consent:
+        raise HTTPException(503, "Live processing requires consent.")
     if query.mode == "live":
         result, trace = await Gemini(Config.environment()).generate(
             "intent", query.question, Intent, consent=query.consent
@@ -79,6 +83,8 @@ async def documents(
     mode: Annotated[Mode, Form()] = "local",
     consent: Annotated[bool, Form()] = False,
 ):
+    if mode == "live" and not consent:
+        raise HTTPException(403, "Select the document consent option first.")
     if not 1 <= len(files) <= 3:
         raise HTTPException(413, "Choose up to three files.")
     batch = [
@@ -138,7 +144,7 @@ async def documents(
     return {
         "mode": mode,
         "records": records,
-        "coding_suggestions": suggest(records),
+        "coding_suggestions": [] if active() else suggest(records),
         "traces": traces,
         "review_required": any(r.issues for r in records),
     }
@@ -146,7 +152,7 @@ async def documents(
 
 @router.get("/policies")
 def policies():
-    return catalog()
+    return catalog(policy_db())
 
 
 @router.post("/policies")
@@ -166,34 +172,53 @@ async def index_policy(
         version=version,
         title=(file.filename or "Policy PDF")[:180],
     )
-    key = await run_in_threadpool(ingest, doc.data, meta)
+    key = await run_in_threadpool(ingest, doc.data, meta, policy_db())
     return {"edition": key}
 
 
-@router.post("/policy-answer", response_model=CoverageFinding)
+class PolicyReviewFailure(Strict):
+    detail: str
+    local: CoverageFinding
+
+
+@router.post(
+    "/policy-answer",
+    response_model=CoverageFinding,
+    responses={503: {"model": PolicyReviewFailure}},
+)
 async def policy_answer(query: PolicyQuestion):
-    result = await run_in_threadpool(search, query.edition, query.question)
-    result["mode"] = "local"
+    if query.mode == "live" and not query.consent:
+        raise HTTPException(403, "Select the policy consent option first.")
+    result = await run_in_threadpool(
+        policy_qa.prepare, query.edition, query.question, policy_db()
+    )
     if query.mode == "live" and result["evidence"]:
         pool = result["evidence"]
-        selection, trace = await Gemini(Config.environment()).generate(
-            "select_policy_evidence",
-            json.dumps(
-                {"question": query.question, "passages": [e["quote"] for e in pool]}
-            ),
-            Selection,
-            consent=query.consent,
-        )
-        if any(i < 0 or i >= len(pool) for i in selection.indices):
-            raise ValueError("Invalid citation selection. Review the original policy.")
-        selected = [pool[i] for i in dict.fromkeys(selection.indices)]
-        result.update(
-            mode="live",
-            trace=trace,
-            evidence=selected,
-            conclusion=selected[0]["quote"] if selected else "Insufficient evidence.",
-            status="REQUIRES_HUMAN_REVIEW" if selected else "INSUFFICIENT_EVIDENCE",
-        )
+        try:
+            explanation, trace = await Gemini(Config.environment()).generate(
+                "explain_policy",
+                json.dumps(
+                    {
+                        "question": query.question,
+                        "passages": [" ".join(e["quote"].split()) for e in pool],
+                    },
+                    ensure_ascii=False,
+                ),
+                PolicyExplanation,
+                consent=query.consent,
+            )
+            points = policy_qa.check_points(explanation, pool)
+        except ProviderError:
+            # Only the verified local result from this request can survive failure.
+            failure = PolicyReviewFailure(
+                detail="Gemini couldn’t provide a verified explanation. Showing the local policy search.",
+                local=CoverageFinding.model_validate(result),
+            )
+            return JSONResponse(
+                status_code=503, content=failure.model_dump(mode="json")
+            )
+        trace["validation"] = "quoted spans checked"
+        result.update(mode="live", trace=trace, points=points)
     return result
 
 
@@ -202,7 +227,7 @@ def source(edition: str):
     if not re.fullmatch(r"[a-f0-9]{64}", edition):
         raise HTTPException(404, "Unknown edition")
     return Response(
-        original(edition),
+        original(edition, policy_db()),
         media_type="application/pdf",
         headers={
             "Content-Disposition": "inline; filename=policy.pdf",

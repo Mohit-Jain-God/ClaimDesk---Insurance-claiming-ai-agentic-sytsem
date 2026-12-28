@@ -12,7 +12,28 @@ CASES = [
 ]
 
 
+def clinical_examples() -> None:
+    clinical = DEST / "clinical"
+    clinical.mkdir(parents=True, exist_ok=True)
+    for slug, body in {
+        "scan": "MRI report\nPatient: Zoya\nFindings: Left knee pain",
+        "corrected": "MRI report\nPatient: Zoya\nFindings: Right knee pain",
+        "estimate": "Surgery estimate\nPatient: Zoya\nHospital: Oak Clinic\nMember ID: M103\nTreatment: Knee surgery\nSite: Right knee\nEstimated cost: INR 164325.20",
+    }.items():
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text(
+                (45, 65),
+                "CLAIMDESK   /   FICTIONAL RECORD",
+                fontsize=13,
+                color=(0.2, 0.3, 0.8),
+            )
+            page.insert_text((45, 130), body, fontsize=15, lineheight=1.7)
+            (clinical / f"{slug}.pdf").write_bytes(doc.tobytes(no_new_id=True))
+
+
 def build() -> None:
+    clinical_examples()
     DEST.mkdir(parents=True, exist_ok=True)
     for slug, title, eligible, primary, secondary in CASES:
         with pymupdf.open() as doc:

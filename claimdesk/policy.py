@@ -4,10 +4,11 @@ import hashlib
 import math
 import re
 import sqlite3
-from collections import Counter
+from collections import Counter, OrderedDict
 from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from time import monotonic
 from typing import Literal
 
@@ -52,6 +53,25 @@ def embed(texts):
     return [np.asarray(v, dtype="<f4") for v in encoder().embed(texts)]
 
 
+_queries = OrderedDict()
+_lock = Lock()
+
+
+def query_vector(key, question):
+    """Bounded in-memory vectors only. Always reread sources and verify citations."""
+    cache_key = (MODEL, key, hashlib.sha256(question.encode()).digest())
+    with _lock:
+        if cache_key in _queries:
+            _queries.move_to_end(cache_key)
+            return _queries[cache_key]
+    vector = embed([question])[0]
+    with _lock:
+        _queries[cache_key] = vector
+        if len(_queries) > 32:
+            _queries.popitem(last=False)
+    return vector
+
+
 def database(path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=5)
@@ -73,12 +93,20 @@ def chunks(text):
         section = section.strip()
         if not section:
             continue
-        if len(section) > 3000:
-            raise ValueError(
-                "Clause exceeds the review limit. Split the policy at clause boundaries."
-            )
         prefix = re.match(r"(?:Clause\s+)?(\d+(?:\.\d+)*)\b", section)
-        yield prefix[1] if prefix else None, section
+        label = prefix[1] if prefix else None
+        # Long pages in issuer PDFs can lack numbered clause boundaries.
+        # Keep exact contiguous page excerpts and do not invent section IDs.
+        while len(section) > 3000:
+            cut = section.rfind("\n", 800, 1800)
+            if cut < 0:
+                cut = section.rfind(" ", 800, 1800)
+            if cut < 0:
+                raise ValueError("Policy contains an unreadable long token.")
+            yield label, section[:cut]
+            section = section[cut:].strip()
+        if section:
+            yield label, section
 
 
 def ingest(raw: bytes, meta: Metadata, path=None):
@@ -97,7 +125,7 @@ def ingest(raw: bytes, meta: Metadata, path=None):
             if not text.strip():
                 raise ValueError(f"Policy page {i} unreadable")
             rows.extend((i, label, body) for label, body in chunks(text))
-        if not rows or len(rows) > 500:
+        if not rows or len(rows) > 2500:
             raise ValueError("Invalid clause count")
         vectors = embed([r[2] for r in rows])
         with db:
@@ -176,17 +204,34 @@ def terms(text):
 @lru_cache(maxsize=2)
 def source_clauses(raw: bytes):
     """Reconstruct the citation targets from the stored PDF, independently of the vector rows."""
+    return frozenset(ordered_source_clauses(raw))
+
+
+@lru_cache(maxsize=2)
+def ordered_source_clauses(raw: bytes):
+    """Keep PDF reading order for following a list back to its heading."""
     pages = read_pages(
         Document("application/pdf", raw), 100, monotonic() + 60, retry=False
     )
-    return frozenset(
+    return tuple(
         (i, label, body)
         for i, (_, text, _) in enumerate(pages, 1)
         for label, body in chunks(text)
     )
 
 
-def search(key, question, path=None):
+JOINT_PROCEDURE = re.compile(
+    r"\b(knee|hip|shoulder|ankle|elbow|joint)(?:\s+joint)?[\s-]+(?:replacements?|arthroplast(?:y|ies))\b"
+    r"|\breplacement of (?:the |a )?(knee|hip|shoulder|ankle|elbow|joint)\b",
+    re.IGNORECASE,
+)
+
+
+def procedure_sites(text):
+    return {(a or b).lower() for a, b in JOINT_PROCEDURE.findall(text)}
+
+
+def search(key, question, path=None, *, limit=3):
     with closing(database(path or DB)) as db:
         rows = db.execute(
             "SELECT * FROM clauses WHERE policy=? ORDER BY ord", (key,)
@@ -212,7 +257,7 @@ def search(key, question, path=None):
         for i, t in enumerate(tokens):
             tf = t[word]
             lexical[i] += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * lengths[i] / avg))
-    v = embed([question])[0]
+    v = query_vector(key, question)
     semantic = [float(np.dot(v, np.frombuffer(r["vector"], dtype="<f4"))) for r in rows]
     scores = Counter()
     for ranking in (lexical, semantic):
@@ -221,9 +266,21 @@ def search(key, question, path=None):
         ):
             if ranking[i] > 0:
                 scores[i] += 1 / (60 + rank)
+    # A matching body part alone can retrieve equipment rather than surgery.
+    # Prefer the exact procedure, then the wider joint category, within this edition.
+    sites = procedure_sites(question)
+    if sites:
+        matches = [procedure_sites(r["body"]) for r in rows]
+        ranking = sorted(
+            (i for i, names in enumerate(matches) if names & (sites | {"joint"})),
+            key=lambda i: (bool(matches[i] & sites), scores[i], semantic[i]),
+            reverse=True,
+        )
+    else:
+        ranking = [i for i, _ in scores.most_common()]
     evidence = []
-    for i, _ in scores.most_common():
-        if not q.intersection(tokens[i]) or semantic[i] < 0.26:
+    for i in ranking:
+        if not sites and (not q.intersection(tokens[i]) or semantic[i] < 0.26):
             continue
         r = rows[i]
         if (r["page"], r["label"], r["body"]) not in targets:
@@ -237,7 +294,7 @@ def search(key, question, path=None):
                 "citation_verified": True,
             }
         )
-        if len(evidence) == 3:
+        if len(evidence) == limit:
             break
     return {
         "status": "REQUIRES_HUMAN_REVIEW" if evidence else "INSUFFICIENT_EVIDENCE",

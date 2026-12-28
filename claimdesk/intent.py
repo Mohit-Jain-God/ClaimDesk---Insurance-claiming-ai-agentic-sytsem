@@ -32,7 +32,7 @@ ROUTES = {
     "DOCUMENT_EXTRACTION": r"extract|read .*bill|summari[sz]e .*invoice",
     "MISSING_DOCUMENT_ANALYSIS": r"missing|documents .*need|documents .*required|documents .*mandatory",
     "MEDICAL_INFORMATION_QUERY": r"diagnosis|diagnoses|findings|medical report|symptoms",
-    "PROCEDURE_CODE_QUERY": r"procedure code|medical code|coding|icd",
+    "PROCEDURE_CODE_QUERY": r"procedure code|medical code|coding|icd|\bcpt\b",
     "PRE_AUTHORIZATION_PREPARATION": r"pre.?auth|prior authorization",
     "CLARIFICATION": r"clarify|what do you mean",
 }
@@ -100,17 +100,21 @@ def interpret(question: str) -> Intent:
     )
 
 
+def expense_clauses(question):
+    return re.split(
+        r"[;!?]|\.(?=\s+[A-Z])|\s+(?:and|but)\s+(?=I\b|my\b|M\d{3}\b)",
+        question,
+        flags=re.IGNORECASE,
+    )
+
+
 def grounded_intent(intent: Intent, question: str):
     for mention in intent.people + intent.treatments + intent.amounts:
         if not mention or mention.casefold() not in question.casefold():
             raise ValueError("Unverified question evidence")
     # Associate only unambiguous, literal mentions within the same clause.
     expenses = []
-    for clause in re.split(
-        r"[;!?]|\.(?=\s+[A-Z])|\s+(?:and|but)\s+(?=I\b|my\b)",
-        question,
-        flags=re.IGNORECASE,
-    ):
+    for clause in expense_clauses(question):
         people = {
             match[0]
             for x in intent.people
@@ -137,3 +141,38 @@ def grounded_intent(intent: Intent, question: str):
         "amounts_paise": [normalize(x) for x in intent.amounts],
         "expenses": expenses,
     }
+
+
+# Include explicitly labelled bare rupees, without treating IDs or
+# dates as bills. A minus must never be stripped by tokenization.
+BILL_AMOUNT = re.compile(
+    rf"(?:{AMOUNT.pattern})|"
+    r"\b(?:bill|estimate|invoice|total|costs?|amount)\s*(?:is|of|:|=)?\s*"
+    rf"(?P<bare>{TERM}(?:\s+{TERM})*|\d(?:[\d,]*\d)?(?:\.\d+)?)(?![\w%-]|[.,]\d)",
+    re.IGNORECASE,
+)
+
+
+def bill_amounts(text):
+    return [normalize(m["bare"] or m[0]) for m in BILL_AMOUNT.finditer(text)]
+
+
+def household_expenses(text):
+    """Only pair amounts with treatments in a single unambiguous clause."""
+    expenses = []
+    for clause in expense_clauses(text):
+        amounts = bill_amounts(clause)
+        if not amounts:
+            continue
+        terms = interpret(clause).treatments
+        ids = set(re.findall(r"\bM\d{3}\b", clause.upper()))
+        if len(ids) > 1 or len(terms) != 1 or len(amounts) != 1:
+            return []
+        expenses.append(
+            {
+                "member_id": next(iter(ids), ""),
+                "treatment": terms[0],
+                "paise": amounts[0],
+            }
+        )
+    return expenses if 2 <= len(expenses) <= 6 else []

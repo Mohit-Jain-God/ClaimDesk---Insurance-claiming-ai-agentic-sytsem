@@ -157,37 +157,7 @@ def verify(ledger: Ledger, bill: Bill, plans: list[Plan]) -> None:
         p = details.terms
         if p.relationship != role or p not in plans:
             raise ValueError("Payer evidence mismatch")
-        remaining = p.deductible - p.deductible_used
-        after = max(expense - remaining, 0)
-        base = max(after - p.copay, 0)
-        coins = int(
-            (Decimal(base * p.coinsurance_bps) / 10000).quantize(
-                Decimal(1), rounding=ROUND_HALF_UP
-            )
-        )
-        benefit = base - coins
-        floor = 0 if p.oop is None else max(0, expense + p.oop_used - p.oop)
-        normal = min(max(benefit, floor), p.sublimit, p.limit - p.used)
-        if (
-            details.deductible_before,
-            details.deductible_applied,
-            details.deductible_after,
-            details.copayment,
-            details.coinsurance,
-            details.oop_relief,
-            details.remaining_cover,
-            details.normal,
-        ) != (
-            remaining,
-            expense - after,
-            max(0, remaining - expense),
-            after - base,
-            coins,
-            max(0, floor - benefit),
-            p.limit - p.used,
-            normal,
-        ):
-            raise ValueError("Standalone calculation failed independent review")
+        verify_standalone(details, expense, p)
     if (
         ledger.primary != ledger.first.normal
         or ledger.balance != expense - ledger.primary
@@ -197,3 +167,39 @@ def verify(ledger: Ledger, bill: Bill, plans: list[Plan]) -> None:
         != bill.gross
     ):
         raise ValueError("Unreconciled ledger")
+
+
+def verify_standalone(details: Breakdown, expense: int, p: Plan) -> None:
+    if details.terms != p:
+        raise ValueError("Plan terms changed during review.")
+    remaining = p.deductible - p.deductible_used
+    after = max(expense - remaining, 0)
+    base = max(after - p.copay, 0)
+    coins = int(
+        (Decimal(base * p.coinsurance_bps) / 10000).quantize(
+            Decimal(1), rounding=ROUND_HALF_UP
+        )
+    )
+    benefit = base - coins
+    floor = 0 if p.oop is None else max(0, expense + p.oop_used - p.oop)
+    normal = min(max(benefit, floor), p.sublimit, p.limit - p.used)
+    if (
+        details.deductible_before,
+        details.deductible_applied,
+        details.deductible_after,
+        details.copayment,
+        details.coinsurance,
+        details.oop_relief,
+        details.remaining_cover,
+        details.normal,
+    ) != (
+        remaining,
+        expense - after,
+        max(0, remaining - expense),
+        after - base,
+        coins,
+        max(0, floor - benefit),
+        p.limit - p.used,
+        normal,
+    ):
+        raise ValueError("Standalone calculation failed independent review")

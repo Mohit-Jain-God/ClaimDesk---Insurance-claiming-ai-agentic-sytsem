@@ -1,0 +1,67 @@
+[
+  {
+    "bill": {
+      "gross": 78234567,
+      "excluded": 0,
+      "nonpayable": 0,
+      "adjustment": 0,
+      "advance": 0
+    },
+    "eligible": 78234567,
+    "first": {
+      "terms": {
+        "provider": "cedar",
+        "policy_id": "cedar-M103",
+        "member_id": "M103",
+        "relationship": "employee",
+        "limit": 30000000,
+        "used": 2000000,
+        "deductible": 500000,
+        "deductible_used": 100000,
+        "copay": 100000,
+        "coinsurance_bps": 1000,
+        "oop": 5000000,
+        "oop_used": 100000,
+        "sublimit": 30000000
+      },
+      "deductible_before": 400000,
+      "deductible_applied": 400000,
+      "deductible_after": 0,
+      "copayment": 100000,
+      "coinsurance": 7773457,
+      "oop_relief": 3373457,
+      "remaining_cover": 28000000,
+      "normal": 28000000
+    },
+    "second": {
+      "terms": {
+        "provider": "harbour",
+        "policy_id": "harbour-M103",
+        "member_id": "M103",
+        "relationship": "dependent",
+        "limit": 40000000,
+        "used": 2000000,
+        "deductible": 1000000,
+        "deductible_used": 100000,
+        "copay": 50000,
+        "coinsurance_bps": 2000,
+        "oop": null,
+        "oop_used": 0,
+        "sublimit": 40000000
+      },
+      "deductible_before": 900000,
+      "deductible_applied": 900000,
+      "deductible_after": 0,
+      "copayment": 50000,
+      "coinsurance": 15456913,
+      "oop_relief": 0,
+      "remaining_cover": 38000000,
+      "normal": 38000000
+    },
+    "primary": 28000000,
+    "balance": 50234567,
+    "secondary": 38000000,
+    "patient": 12234567,
+    "rule": "campus-v1/employee-first/lesser-of"
+  }
+]

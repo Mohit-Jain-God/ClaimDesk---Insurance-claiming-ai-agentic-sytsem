@@ -3,6 +3,7 @@
 from typing import Literal
 
 from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from .coding import Reference
 from .intake import Record
@@ -45,6 +46,7 @@ class IntentResult(Strict):
 
 
 class CodingSuggestion(Reference):
+    caution: str | None = None
     document: int
     page: int
     quote: str
@@ -68,6 +70,24 @@ class RetrievedEvidence(Strict):
     citation_verified: bool
 
 
+class QuotedPoint(Strict):
+    quote: str = Field(min_length=12, max_length=320)
+    explanation: str = Field(min_length=12, max_length=280)
+
+
+class SuggestedPoint(QuotedPoint):
+    # Do not request an index from Gemini. Check any legacy index if supplied.
+    index: SkipJsonSchema[int | None] = Field(default=None, ge=0, le=3)
+
+
+class PolicyPoint(QuotedPoint):
+    index: int = Field(ge=0, le=3)
+
+
+class PolicyExplanation(Strict):
+    points: list[SuggestedPoint] = Field(max_length=3)
+
+
 class CoverageFinding(Strict):
     status: Literal[
         "COVERED",
@@ -79,6 +99,7 @@ class CoverageFinding(Strict):
     conclusion: str
     required_information: list[str]
     evidence: list[RetrievedEvidence]
+    points: list[PolicyPoint] = Field(default_factory=list, max_length=3)
     metadata: Metadata
     mode: Literal["local", "live"]
     model: str

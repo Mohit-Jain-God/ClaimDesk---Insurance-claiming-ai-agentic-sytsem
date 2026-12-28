@@ -4,7 +4,9 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
+from pydantic import Field
 
+from . import benefits
 from .benefits import Contract, Plan, Provider
 
 router = APIRouter(prefix="/mock")
@@ -60,6 +62,74 @@ class Evidence(Contract):
     terms: Plan
 
 
+def treatment_status(name):
+    if "cosmetic" in name:
+        return "excluded"
+    elif name and name not in (
+        "physiotherapy",
+        "acl reconstruction",
+        "mri",
+        "knee surgery",
+        "hip replacement",
+        "cataract surgery",
+    ):
+        return "unknown treatment"
+    return "active"
+
+
+def schedule_terms(provider, key, policy_id, role, name, used):
+    cedar = provider == "cedar"
+    limit = 30000000 if cedar else 40000000
+    return Plan(
+        provider=provider,
+        policy_id=policy_id,
+        member_id=key,
+        relationship=role,
+        limit=limit,
+        used=used,
+        deductible=500000 if cedar else 1000000,
+        deductible_used=100000,
+        copay=100000 if cedar else 50000,
+        coinsurance_bps=1000 if cedar else 2000,
+        oop=5000000 if cedar else None,
+        oop_used=100000 if cedar else 0,
+        sublimit=1800000 if name == "physiotherapy" else limit,
+    )
+
+
+class SelectedCover(Contract):
+    provider: Provider
+    relationship: benefits.Role
+    treatment: str = Field(min_length=1, max_length=120)
+    service_date: date
+
+
+def check_selected(query: SelectedCover):
+    """Simulated enrolment. Share T1/B1/B2 with the member lookup service."""
+    name = query.treatment.casefold()
+    if query.service_date.year != 2026:
+        status = "outside_period"
+    elif query.service_date < date(2026, 1, 31):
+        status = "waiting"
+    else:
+        status = treatment_status(name)
+    plan = schedule_terms(
+        query.provider,
+        "simulation",
+        query.provider + "-simulation",
+        query.relationship,
+        name,
+        2000000,
+    )
+    return {
+        "issuer": LABEL[query.provider],
+        "status": status,
+        "role": query.relationship,
+        "terms": plan,
+        "source": "campus-v1 · M1, T1, B1, B2",
+    }
+
+
 def lookup(provider: Provider, query: Lookup) -> Evidence:
     key = query.member_id
     if key not in NAMES:
@@ -88,31 +158,10 @@ def lookup(provider: Provider, query: Lookup) -> Evidence:
         status = "waiting"
     elif key == "M108" and cedar and query.schedule != "S108":
         raise MissingSchedule()
-    elif "cosmetic" in name:
-        status = "excluded"
-    elif name and name not in (
-        "physiotherapy",
-        "acl reconstruction",
-        "mri",
-        "knee surgery",
-        "hip replacement",
-        "cataract surgery",
-    ):
-        status = "unknown treatment"
-    plan = Plan(
-        provider=provider,
-        policy_id=policy_id,
-        member_id=key,
-        relationship="employee" if employee else "dependent",
-        limit=limit,
-        used=used,
-        deductible=500000 if cedar else 1000000,
-        deductible_used=100000,
-        copay=100000 if cedar else 50000,
-        coinsurance_bps=1000 if cedar else 2000,
-        oop=5000000 if cedar else None,
-        oop_used=100000 if cedar else 0,
-        sublimit=1800000 if name == "physiotherapy" else limit,
+    else:
+        status = treatment_status(name)
+    plan = schedule_terms(
+        provider, key, policy_id, "employee" if employee else "dependent", name, used
     )
     return Evidence(
         issuer=LABEL[provider],

@@ -66,6 +66,25 @@ def test_version_filter_and_abstain(edition):
     assert search(key, "rocket propulsion", path)["evidence"] == []
 
 
+def test_procedure_vs_equipment(tmp_path):
+    path = tmp_path / "db"
+    meta = Metadata(
+        insurer="Local", product="Plan", version="2", profile="uploaded", title="Terms"
+    )
+    key = ingest(
+        pdf(
+            "1.1 Knee braces and knee immobilizers",
+            "2.1 Joint replacements unless due to accident.",
+        ),
+        meta,
+        path,
+    )
+    result = search(key, "Will the plan cover knee replacement?", path)
+    assert [e["page"] for e in result["evidence"]] == [2]
+    other = ingest(pdf("1.1 Knee braces and knee immobilizers"), meta, path)
+    assert not search(other, "Will the plan cover knee replacement?", path)["evidence"]
+
+
 def test_citation_cannot_be_verified_after_source_mismatch(tmp_path):
     import sqlite3
 

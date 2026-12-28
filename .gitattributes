@@ -1,0 +1,8 @@
+# Preserve the original bytes of fixtures and walkthrough media on every platform.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.wav binary
+*.webm binary
+*.sh text eol=lf

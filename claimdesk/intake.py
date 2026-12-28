@@ -10,6 +10,7 @@ import pymupdf
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import Field, field_validator
 
+from .bill_summary import OTHER_CURRENCY, prepare_footer, prepare_table, summary_rows
 from .documents import MAX_PAGES, MAX_PIXELS, TYPES, Document, _reader, ocr, pages
 from .intent import normalize
 from .provider import Strict
@@ -25,20 +26,24 @@ TYPES_BY_TEXT = [
     ("surgery_estimate", "surgery estimate|cost estimate"),
     ("physiotherapy_invoice", "physiotherapy (?:bill|invoice)"),
     ("itemized_bill", "itemized bill|itemised bill"),
-    ("hospital_invoice", "hospital invoice|hospital bill|invoice number|invoice no"),
+    (
+        "hospital_invoice",
+        "hospital invoice|hospital bill|invoice number|invoice no|tax invoice",
+    ),
 ]
 ALIASES = {
     "patient": "patient name|patient",
     "patient_id": "patient id|uhid",
     "hospital": "hospital|facility",
-    "invoice": "invoice no\\.?|invoice number|bill no\\.?",
-    "invoice_date": "invoice date|bill date",
+    "invoice": "invoice no\\.?|invoice number|bill no\\.?|invoice #",
+    "invoice_date": "invoice date|bill date|date of invoice",
     "admission": "admission date",
     "discharge": "discharge date",
     "procedure_date": "procedure date",
     "doctor": "doctor|consultant",
     "diagnosis": "diagnosis",
     "symptoms": "symptoms",
+    "service": "service|therapy service|treatment detail",
     "procedure": "procedure|treatment",
     "site": "site|anatomical location",
     "findings": "findings|impression",
@@ -50,13 +55,15 @@ ALIASES = {
     "gross": "gross amount|subtotal",
     "tax": "tax|gst",
     "discount": "discount",
-    "advance": "advance paid|advance",
-    "net": "net amount|grand total|invoice total",
+    "advance": "advance paid|advance|deposit paid|deposit received|patient advance|patient deposit",
+    "posted": r"(?:cashless|insurance|insurer|tpa) (?:payment|amount) (?:received|credited|posted)|(?:payment|amount) received from (?:insurance|insurer|tpa)|(?:cashless|insurance|insurer|tpa) (?:paid to hospital|credit received)",
+    "authorized": r"(?:(?:cashless|insurer|insurance|tpa) )?(?:amount (?:approved|authori[sz]ed)|(?:approved|authori[sz]ed) amount|approval amount|pre[- ]?authori[sz]ation amount)|(?:cashless|insurance) (?:approved|authori[sz]ed|approval)",
+    "net": "net amount|grand total|invoice total|total payable",
     "outstanding": "outstanding balance|balance due",
     "estimate": "estimated cost|estimate amount",
-    "eligible": "eligible amount",
-    "primary": "primary paid",
-    "secondary": "secondary normal",
+    "eligible": "eligible amount|eligible bill|eligible expense|admissible amount",
+    "primary": "primary paid|primary payment|primary insurer paid",
+    "secondary": "secondary normal(?: benefit)?|secondary standalone benefit",
     "currency": "currency",
 }
 FIELD_RX = re.compile(
@@ -70,6 +77,8 @@ MONEY = {
     "tax",
     "discount",
     "advance",
+    "posted",
+    "authorized",
     "net",
     "outstanding",
     "estimate",
@@ -100,6 +109,29 @@ def field_lines(text):
 
 def field_count(text):
     return sum(bool(FIELD_RX.fullmatch(line.strip())) for line in field_lines(text))
+
+
+OCR_CONFLICT = "The scan readings disagree. Check payment, currency and invoice details on the original."
+
+
+def bill_evidence(text):
+    evidence = set()
+    for line in field_lines(text):
+        match = FIELD_RX.fullmatch(line.strip())
+        if (
+            (
+                match
+                and any(
+                    match[key]
+                    for key in MONEY
+                    | {"currency", "patient_id", "invoice", "member", "patient"}
+                )
+            )
+            or OTHER_CURRENCY.search(line)
+            or re.search(r"\b(?:refund|reversal|adjustment)\b", line, re.IGNORECASE)
+        ):
+            evidence.add(" ".join(line.casefold().split()))
+    return evidence
 
 
 class QuotedField(Strict):
@@ -146,7 +178,9 @@ class Record(Strict):
     pages: list[str]
 
 
-def read_pages(doc: Document, limit: int, deadline: float, *, retry=True):
+def read_pages(
+    doc: Document, limit: int, deadline: float, *, retry=True, bill_scan=False
+):
     if not _reader.acquire(timeout=2):
         raise ValueError("Document reader busy. Retry shortly.")
     try:
@@ -155,27 +189,61 @@ def read_pages(doc: Document, limit: int, deadline: float, *, retry=True):
             if len(text) > 100000 or monotonic() > deadline:
                 raise ValueError("Page budget exceeded")
             trace = [method]
-            if retry and field_count(text) == 0 and doc.mime in TYPES:
+            check_table = (
+                bill_scan
+                and doc.mime in TYPES
+                and not summary_rows(text, scan=True)
+                and not re.search(
+                    r"(?im)^\s*(grand total|invoice total|net amount|total payable)\s*[:|=]",
+                    text,
+                )
+            )
+            if retry and (field_count(text) == 0 or check_table) and doc.mime in TYPES:
                 with Image.open(
                     io.BytesIO(doc.data), formats=[TYPES[doc.mime]]
                 ) as image:
                     if image.width * image.height > MAX_PIXELS:
                         raise ValueError("Image exceeds size limit")
-                    alternate = ImageOps.autocontrast(image.convert("L")).point(
-                        lambda x: 255 if x > 160 else 0
-                    )
-                    if image.height > image.width * 1.6:
+                    if check_table:
+                        alternate = prepare_table(image)
+                        trace.append(
+                            "Retried after straightening and removing table rules"
+                        )
+                    else:
+                        alternate = ImageOps.autocontrast(image.convert("L")).point(
+                            lambda x: 255 if x > 160 else 0
+                        )
+                        trace.append(
+                            "Retried image with no recognized fields using thresholding"
+                        )
+                    if not check_table and image.height > image.width * 1.6:
                         alternate = alternate.transpose(Image.Transpose.ROTATE_270)
                         trace.append(
                             "Tried clockwise rotation on tall image with no recognized fields"
                         )
                     other = ocr(alternate, deadline)
-                trace.append(
-                    "Retried image with no recognized fields using thresholding"
-                )
-                if field_count(other) > field_count(text) or (
-                    not text.strip() and other.strip()
+                    if (
+                        check_table
+                        and not summary_rows(other, scan=True)
+                        and monotonic() + 1 < deadline
+                    ):
+                        crop = prepare_footer(image)
+                        if crop is not None:
+                            trace.append(
+                                "Read the ruled totals and receipt rows separately"
+                            )
+                            footer = ocr(crop, deadline)
+                            if summary_rows(footer, scan=True):
+                                if bill_evidence(other) - bill_evidence(footer):
+                                    trace.append(OCR_CONFLICT)
+                                other = footer
+                if (
+                    (check_table and summary_rows(other, scan=True))
+                    or field_count(other) > field_count(text)
+                    or (not text.strip() and other.strip())
                 ):
+                    if bill_scan and bill_evidence(text) - bill_evidence(other):
+                        trace.append(OCR_CONFLICT)
                     text = other
                     trace.append("Additional text evidence recovered")
             result.append((method, text, trace))
@@ -192,7 +260,9 @@ def read_pages(doc: Document, limit: int, deadline: float, *, retry=True):
         _reader.release()
 
 
-def inspect_documents(files: list[tuple[str, Document]]) -> list[Record]:
+def inspect_documents(
+    files: list[tuple[str, Document]], *, defer_identity=False, bill_scan=False
+) -> list[Record]:
     if not 1 <= len(files) <= 3:
         raise ValueError("Choose one to three files")
     result = []
@@ -201,7 +271,9 @@ def inspect_documents(files: list[tuple[str, Document]]) -> list[Record]:
     for number, (name, doc) in enumerate(files, 1):
         if remaining < 1:
             raise ValueError("Six-page batch limit exceeded")
-        source = read_pages(doc, remaining, deadline)
+        source = read_pages(
+            doc, remaining, deadline, bill_scan=bill_scan and number == 1
+        )
         remaining -= len(source)
         texts = [s[1] for s in source]
         content = "\n".join(texts)
@@ -222,6 +294,8 @@ def inspect_documents(files: list[tuple[str, Document]]) -> list[Record]:
         seen = set()
         for page, (method, text, trace) in enumerate(source, 1):
             record.trace.extend(f"Page {page}: {event}" for event in trace)
+            if OCR_CONFLICT in trace:
+                record.issues.append(OCR_CONFLICT)
             canonical = " ".join(text.lower().split())
             if canonical in seen:
                 record.issues.append(f"Repeated page {page}. Check duplicate expenses.")
@@ -265,7 +339,7 @@ def inspect_documents(files: list[tuple[str, Document]]) -> list[Record]:
                         record.issues.append("Verify line item quantity and prices.")
         validate_record(record)
         result.append(record)
-    cross_check(result)
+    cross_check(result, defer_identity)
     return result
 
 
@@ -283,11 +357,18 @@ def validate_record(record):
         record.items.clear()
     for field, items in groups.items():
         if (
-            field in MONEY | DATES | {"patient", "patient_id", "invoice"}
+            field in MONEY | DATES | {"patient", "patient_id", "member", "invoice"}
             and len({f.value for f in items}) > 1
         ):
             record.issues.append(f"Conflicting {field}.")
     amounts = {k: v[0].paise for k, v in groups.items() if v[0].paise is not None}
+    if ("advance" in amounts or "outstanding" in amounts) and any(
+        f.quote.lower().lstrip().startswith("total payable")
+        for f in groups.get("net", [])
+    ):
+        record.issues.append(
+            "Confirm the invoice total before any advance or balance due."
+        )
     if (
         record.items
         and "gross" in amounts
@@ -298,9 +379,12 @@ def validate_record(record):
         "tax", 0
     ) - amounts.get("discount", 0) != amounts["net"]:
         record.issues.append("Gross, tax and discount do not reconcile to net.")
-    if {"advance", "outstanding", "net"} <= amounts.keys() and amounts["net"] - amounts[
-        "advance"
-    ] != amounts["outstanding"]:
+    if (
+        {"advance", "outstanding", "net"} <= amounts.keys()
+        and ("authorized" not in groups or "posted" in amounts)
+        and amounts["net"] - amounts["advance"] - amounts.get("posted", 0)
+        != amounts["outstanding"]
+    ):
         record.issues.append("Hospital balance does not reconcile.")
     dates = {k: v[0].value for k, v in groups.items() if k in DATES}
     if dates.get("admission", "") > dates.get("discharge", "9999") or (
@@ -316,21 +400,28 @@ def validate_record(record):
         record.issues.append("Document type needs review.")
 
 
-def cross_check(records):
+def clinical_issues(fields):
     names = set()
     sites = defaultdict(set)
+    for key, value in fields:
+        if key == "patient":
+            names.add(value.casefold())
+        if key in {"procedure", "findings", "diagnosis", "site", "service"}:
+            for side, site in re.findall(
+                r"\b(left|right)\s+(knee|hip|shoulder|ankle|arm|leg)\b", value.lower()
+            ):
+                sites[site].add(side)
+    if len(names) > 1:
+        yield "Multiple patient identities. Separate records for review."
+    if any(len(sides) > 1 for sides in sites.values()):
+        yield "Conflicting anatomical laterality. Verify original reports."
+
+
+def cross_check(records, defer_identity=False):
+    # Duplicates remain global even when clinical checks await member assignment.
     seen = {}
     for r in records:
         fields = {f.field: f.value.casefold() for f in r.fields}
-        if "patient" in fields:
-            names.add(fields["patient"])
-        for f in r.fields:
-            if f.field in {"procedure", "findings", "diagnosis", "site"}:
-                for side, site in re.findall(
-                    r"\b(left|right)\s+(knee|hip|shoulder|ankle|arm|leg)\b",
-                    f.value.lower(),
-                ):
-                    sites[site].add(side)
         keys = [("content", " ".join(" ".join(r.pages).casefold().split()))]
         if "invoice" in fields:
             keys.append(("invoice", fields["invoice"]))
@@ -341,10 +432,9 @@ def cross_check(records):
                     if msg not in other.issues:
                         other.issues.append(msg)
             seen[key] = r
-    for r in records:
-        if len(names) > 1:
-            r.issues.append("Multiple patient identities. Separate records for review.")
-        if any(len(sides) > 1 for sides in sites.values()):
-            r.issues.append(
-                "Conflicting anatomical laterality. Verify original reports."
-            )
+    if not defer_identity:
+        problems = list(
+            clinical_issues((f.field, f.value) for r in records for f in r.fields)
+        )
+        for r in records:
+            r.issues.extend(problems)

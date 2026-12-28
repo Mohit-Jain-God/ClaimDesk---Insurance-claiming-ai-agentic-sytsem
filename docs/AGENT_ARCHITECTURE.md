@@ -1,6 +1,14 @@
 # Stage 3 architecture
 
-ClaimDesk is one local FastAPI process. The React app submits a case and polls its status. A compiled LangGraph StateGraph makes conditional transitions, including a fan-out when identifiers and treatment are already available. The two branches update different channels, and a shared join waits for both. When membership depends on a document, the join resolves the extracted fields before lookup. Date or treatment changes trigger fresh checks. The graph never accepts a caller-supplied state or an executable path.
+## Guided coverage in the records workspace
+
+`claimdesk/guided.py` implements the seven logical roles for the stateless records launcher. The local supervisor applies intent and dependency rules from `planning.decide` within the coverage task. With files, document intelligence reads them first. Documented code extraction and insurance checks can then run in the same LangGraph superstep, writing separate channels. Coding reports only codes printed on the records and cannot change benefits. Without files the supervisor validates typed inputs and skips document and coding work.
+
+The insurance result and available evidence determine whether cost coordination is allowed. The critic checks either the scope of a nonfinancial report or the candidate ledger against source amounts before communication can release a result. The UI receives role status events from the graph. No durable thread, autonomous retries or live planning calls are created by this endpoint. A user correction starts a fresh check. The separate bill and rejection tools do not run this graph.
+
+## Archived case workspace
+
+ClaimDesk is one local FastAPI process. The React app submits a case and polls its status. A compiled LangGraph StateGraph makes conditional transitions. With uploads, benefits can run in parallel when member, treatment and service date are explicit. An edition lookup can also run independently. The branches update separate channels and join before review. When documents can supply missing benefit inputs the join resolves them before lookup. Corrections trigger fresh checks. The graph never accepts a caller-supplied state or executable path.
 
 ```mermaid
 flowchart TD
@@ -22,7 +30,7 @@ flowchart TD
   I -->|correction| A
 ```
 
-There are seven roles. Join, pause and hold are graph controls. Insurance handles both mock data and the separate indexed wording path. A policy question skips calculation. A checklist can run with no provider lookup. A saved explanation reads the validated result directly. Communication builds each letter, chart data and speech text from the same released result. Medical suggestions require an operator reference and remain subject to human review.
+There are seven roles. Join, pause and hold are graph controls. Insurance handles both mock data and the separate indexed wording path. A policy question skips calculation. A checklist can run with no provider lookup. A saved explanation reads the validated result directly. Communication builds each letter, chart data and speech text from the same released result. Coding uses an operator reference when configured. Otherwise two narrow [physiotherapy patterns](HOUSEHOLD_DEMO.md#review-only-code-references) can supply review-only candidates. No suggestion changes the ledger.
 
 The local supervisor uses Stage 2 intent extraction plus action dependencies in planning.py. With explicit consent the supervisor can use Gemini to classify intent and propose allowed actions. The seven prompt files are combined by provider.py for that planning call. Specialists execute code locally. The model sees only the question, upload presence and retry ordinal. It cannot select a file, issuer response, arithmetic parameter or arbitrary executable. Invalid proposals are retried within budget and otherwise held. No model is needed for local runs.
 

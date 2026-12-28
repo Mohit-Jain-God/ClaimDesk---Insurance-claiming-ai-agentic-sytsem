@@ -72,7 +72,8 @@ def audit(args):
 
 def read(args):
     records = inspect_documents(
-        [(path.name, Document(mime, path.read_bytes())) for path, mime in args.refs]
+        [(path.name, Document(mime, path.read_bytes())) for path, mime in args.refs],
+        defer_identity=True,
     )
     for r in records:
         r.pages = []
@@ -88,7 +89,7 @@ REGISTRY = {
     "suggest": (
         "Coding",
         Tool(
-            "Look up operator-supplied codes",
+            "Find review-only code references",
             Records,
             Suggestions,
             lambda a: {"suggestions": suggest(a.records)},
