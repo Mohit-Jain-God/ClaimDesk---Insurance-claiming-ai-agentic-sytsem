@@ -115,3 +115,4 @@ export function Intelligence({back}:{back:()=>void}) {
     </section>}
   </section>
 }
+

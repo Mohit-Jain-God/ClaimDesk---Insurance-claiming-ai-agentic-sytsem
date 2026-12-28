@@ -50,3 +50,9 @@ The production build passed. Chrome passed 10/10 journeys across desktop and mob
 ### Live Gemini verification
 
 Authorized synthetic tests passed for Gemini 3.1 Flash-Lite intent classification, PDF evidence extraction and native policy function selection. A second two-person question passed through the running FastAPI endpoint. The server reports live configuration available and local mode by default. Consent is required for each external request. The revised backend suite passed 146 tests. See the handoff for initial failures, fixes, token counts and scope.
+
+## Stage 3 · 25 December 2026
+
+Working locally on feature/agentic-orchestration with the uncommitted Stage 2 files preserved. The compiled seven-role graph supports conditional routing, separate mock insurers, independent campus reconciliation and durable interruptions. Recovery and evidence checks include a real PDF and PNG duplicate and a server-store restart. The Python suite passed 237 tests. The local ten-case evaluation matched every expected route, tool set and outcome. See [results](EVALUATION.md) and the [handoff](STAGE_3_HANDOFF.md). No Stage 3 live model calls or Git publication.
+
+Chrome passed 12 journeys across desktop and mobile, including all ten earlier journeys. A separate HTTP case resumed after restarting Uvicorn, reconciled exactly and rejected a replay. The production build, Ruff, dependency checks and Git whitespace checks passed.

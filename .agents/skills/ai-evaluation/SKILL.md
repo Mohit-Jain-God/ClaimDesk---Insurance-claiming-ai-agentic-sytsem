@@ -4,3 +4,5 @@ description: Measure ClaimDesk provider, intent, extraction and retrieval regres
 ---
 
 Use docs/TEST_PLAN.md and the Stage 2 handoff. Freeze expected answers under tests/ before changes. Run local OCR and embeddings independently of transport mocks. Compare exact paise, patient conflicts, abstention, citation page/text and latency. Include the denominator, execution mode, failures and untested distributions. Deliver reproducible commands and sample counts. Never use mock token usage to report live model accuracy.
+
+For supervisor or coverage changes read docs/EVALUATION.md. Run python -m pytest -q -s tests/measure_stage3.py and compare each required tool set and final status. Report false releases and unnecessary holds separately. Check weak retrieval, timeout and correction cases with tests/test_case_guards.py. Treat a missing sample or unavailable model as unmeasured.
