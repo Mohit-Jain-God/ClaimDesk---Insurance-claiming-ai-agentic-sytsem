@@ -4,17 +4,23 @@ import re
 from datetime import date
 
 from .benefits import Bill, Plan, order
-from .insurers import Lookup
-from .intent import AMOUNT, interpret, normalize
+from .insurers import NAMES, Lookup
+from .intake import clinical_issues
+from .intent import (
+    bill_amounts,
+    expense_clauses,
+    household_expenses,
+    interpret,
+)
 from .planning import Entry, Finding, Request
 
 
-def site_evidence(records):
+def site_evidence(records, member=""):
     return [
-        r["kind"] + " / " + site
+        member + " / " + r["kind"] + " / " + site
         for r in records
         for f in r["fields"]
-        if f["field"] in {"site", "procedure", "findings", "diagnosis"}
+        if f["field"] in {"site", "procedure", "findings", "diagnosis", "service"}
         for site in re.findall(
             r"\b(?:left|right)\s+(knee|hip|shoulder|ankle|arm|leg)\b",
             f["quote"].lower(),
@@ -39,20 +45,162 @@ def values(records, key):
     return {f["value"] for r in records for f in r["fields"] if f["field"] == key}
 
 
+def grouped_records(view):
+    records = view.get("records") or []
+    if not view.get("document_groups"):
+        return (
+            [records]
+            if len(view.get("resolved") or []) <= 1
+            else [[] for _ in view["resolved"]]
+        )
+    return [
+        [r for r in records if r["document"] in ids] for ids in view["document_groups"]
+    ]
+
+
+def required_sites(view):
+    return [
+        site
+        for row, group in zip(view["resolved"], grouped_records(view))
+        for site in site_evidence(group, row["member_id"])
+    ]
+
+
+def missing_fields(records):
+    needs = []
+    if not any(values(records, k) for k in ("net", "gross", "estimate")):
+        needs.append("invoice or cost estimate")
+    if not (values(records, "diagnosis") or values(records, "findings")):
+        needs.append("clinical report with findings or diagnosis")
+    for field, label in (("patient", "patient name"), ("procedure", "treatment")):
+        if not values(records, field):
+            needs.append(label + " in the records")
+    return needs
+
+
+def checklist(view):
+    rows = view.get("resolved") or []
+    if len(rows) <= 1:
+        return missing_fields(view.get("records") or [])
+    return [
+        f"{row['member_id'] or ('Member ' + str(i + 1))} · {need}"
+        for i, (row, group) in enumerate(zip(rows, grouped_records(view), strict=True))
+        for need in missing_fields(group)
+    ]
+
+
+def evidence_lines(records, codes):
+    for r in records:
+        number = r["document"]
+        for fact in r["fields"]:
+            if fact["field"] in {
+                "diagnosis",
+                "findings",
+                "site",
+                "code",
+                "service",
+                "procedure",
+            }:
+                yield f"Document {number} p. {fact['page']} · “{fact['quote']}”"
+        for c in codes:
+            if c["document"] == number:
+                yield f"Review only · {c['system']} {c['code']} · {c['source']} ({c['version']}) · Document {number} p. {c['page']}"
+
+
 def resolve(req, records):
+    return resolve_all(req, records)[:2]
+
+
+def resolve_all(req, records):
     rows = list(req.entries)
-    problems = []
     if not records:
-        return rows, problems
-    if len(rows) != 1:
-        return rows, [
-            issue(
-                "documents",
-                "Use a single member for document matching.",
-                "REQUEST_DOCUMENT",
-            )
-        ]
-    row = rows[0]
+        return rows, [], [[] for _ in rows]
+    ids = list(
+        dict.fromkeys(
+            f["value"] for r in records for f in r["fields"] if f["field"] == "member"
+        )
+    )
+    if (
+        len(ids) > 1
+        and rows == [Entry()]
+        and len(ids) <= 6
+        and all(0 < len(m) <= 24 for m in ids)
+    ):
+        rows = [Entry(member_id=m) for m in ids]
+    elif len(rows) > 1 and len(ids) == len(rows) and any(not r.member_id for r in rows):
+        # A question-only case can acquire labelled bills on a later revision.
+        # Bind each missing ID only by a unique match of both treatment and amount.
+        anchors = {}
+        for m in ids:
+            group = [r for r in records if values([r], "member") == {m}]
+            (evidence,), problems = resolve_one(Entry(), group)
+            if not problems and evidence.bill:
+                anchors[m] = (evidence, group)
+        for i, row in enumerate(rows):
+            if row.member_id or not row.bill or not row.treatment:
+                continue
+            candidates = [
+                evidence
+                for evidence, group in anchors.values()
+                if evidence.bill.gross == row.bill.gross
+                and matches_treatment(row.treatment, evidence, group)
+            ]
+            if len(candidates) == 1:
+                evidence = candidates[0]
+                rows[i] = row.model_copy(
+                    update={
+                        "member_id": evidence.member_id,
+                        "treatment": evidence.treatment,
+                    }
+                )
+    groups = [[] for _ in rows]
+    issues = []
+    if len(rows) == 1:
+        groups[0] = records
+    else:
+        members = [row.member_id for row in rows]
+        # An unlabelled report may join only by an exact, unique directory
+        # name among explicitly supplied IDs. Never infer an ID from order.
+        for r in records:
+            explicit = values([r], "member")
+            names = {v.casefold() for v in values([r], "patient")}
+            matches = [
+                i
+                for i, m in enumerate(members)
+                if m
+                and (
+                    explicit == {m}
+                    if explicit
+                    else m in NAMES and names == {NAMES[m].casefold()}
+                )
+            ]
+            if len(matches) != 1:
+                issues.append(
+                    issue(
+                        "documents",
+                        f"Document {r['document']} needs one matching member ID.",
+                        "REQUEST_DOCUMENT",
+                        r["document"],
+                    )
+                )
+            else:
+                groups[matches[0]].append(r)
+    resolved = []
+    for row, group in zip(rows, groups, strict=True):
+        result, problems = resolve_one(row, group)
+        resolved.extend(result)
+        issues.extend(problems)
+    return resolved, issues, groups
+
+
+def resolve_one(row, records):
+    rows = [row]
+    problems = [
+        issue("documents", reason, "REQUEST_DOCUMENT")
+        for reason in clinical_issues(
+            (f["field"], f["value"]) for r in records for f in r["fields"]
+        )
+    ]
     changes = {}
     amounts = []
     for r in records:
@@ -173,13 +321,33 @@ def query(row):
     )
 
 
+def matches_treatment(term, row, group):
+    if term.casefold() == row.treatment.casefold():
+        return True
+    return (
+        term.casefold() == "knee surgery"
+        and row.treatment.casefold() == "acl reconstruction"
+        and bool(values(group, "procedure"))
+        and any(
+            "knee" in fact.casefold()
+            for k in ("findings", "diagnosis", "site")
+            for fact in values(group, k)
+        )
+    )
+
+
 def assess(s):
     req = Request.model_validate(s["request"])
     plan = s["plan"]
     actions = plan["actions"]
     records = s["records"]
-    rows, issues = resolve(req, records)
-    if set(s.get("required_sites", [])) - set(site_evidence(records)):
+    rows, issues, groups = resolve_all(req, records)
+    sites = [
+        site
+        for row, group in zip(rows, groups)
+        for site in site_evidence(group, row.member_id)
+    ]
+    if set(s.get("required_sites", [])) - set(sites):
         issues.append(
             issue(
                 "documents",
@@ -200,8 +368,34 @@ def assess(s):
             )
         )
     if "insurance" in actions:
+        for clause in expense_clauses(req.question):
+            ids = set(re.findall(r"\bM\d{3}\b", clause.upper()))
+            terms = interpret(clause).treatments
+            if ids and (
+                ids - {r.member_id for r in rows}
+                or (
+                    terms
+                    and (
+                        len(ids) != 1
+                        or any(
+                            not any(
+                                r.member_id in ids and matches_treatment(t, r, g)
+                                for r, g in zip(rows, groups)
+                            )
+                            for t in terms
+                        )
+                    )
+                )
+            ):
+                issues.append(
+                    issue(
+                        "member_id",
+                        "Check which treatment belongs to each ID in the question.",
+                    )
+                )
+                break
         for term in interpret(req.question).treatments:
-            if not any(term.casefold() == r.treatment.casefold() for r in rows):
+            if not any(matches_treatment(term, r, g) for r, g in zip(rows, groups)):
                 issues.append(
                     issue(
                         "treatment",
@@ -217,18 +411,17 @@ def assess(s):
         issues.append(
             issue("documents", "Supply labelled records.", "REQUEST_DOCUMENT")
         )
-    if "draft" in actions and (
-        not values(records, "procedure")
-        or not (values(records, "findings") or values(records, "diagnosis"))
-        or not values(records, "patient")
-    ):
-        issues.append(
-            issue(
-                "documents",
-                "A named treatment and clinical report are required for a draft.",
-                "REQUEST_DOCUMENT",
-            )
-        )
+    if "draft" in actions:
+        for i, (row, group) in enumerate(zip(rows, groups)):
+            if needs := missing_fields(group):
+                label = row.member_id or f"Member {i + 1}"
+                issues.append(
+                    issue(
+                        "documents",
+                        f"{label} needs " + ", ".join(needs) + " for a draft.",
+                        "REQUEST_DOCUMENT",
+                    )
+                )
     if (
         "PROCEDURE_CODE_QUERY" in plan["intents"]
         and not values(records, "code")
@@ -236,7 +429,9 @@ def assess(s):
     ):
         issues.append(
             issue(
-                "code", "No documented code or matching reference.", "REQUEST_DOCUMENT"
+                "code",
+                "No documented code or matching reference. For physiotherapy, include the service, purpose and duration or evaluation complexity.",
+                "REQUEST_DOCUMENT",
             )
         )
     if "MEDICAL_INFORMATION_QUERY" in plan["intents"] and not any(
@@ -287,7 +482,8 @@ def assess(s):
                 issues.append(
                     issue(
                         "member_id",
-                        f"Member {i + 1} needs an ID to verify both schedules.",
+                        f"Member {i + 1} needs an ID to verify both schedules."
+                        + (f" Treatment is {row.treatment}." if row.treatment else ""),
                     )
                 )
             if not row.treatment and (
@@ -323,7 +519,7 @@ def assess(s):
                 if (
                     any(
                         v.casefold() != e["patient"].casefold()
-                        for v in values(records, "patient")
+                        for v in values(groups[i], "patient")
                     )
                     or len({p["patient"] for p in pair}) > 1
                 ):
@@ -352,7 +548,7 @@ def assess(s):
                     )
             if any(
                 v not in {p["terms"]["policy_id"] for p in pair}
-                for v in values(records, "policy_number")
+                for v in values(groups[i], "policy_number")
             ):
                 issues.append(
                     issue(
@@ -372,14 +568,45 @@ def assess(s):
                     )
                 )
         if "calculate" in actions:
-            amounts = [normalize(m[0]) for m in AMOUNT.finditer(req.question)]
-            if amounts and sorted(amounts) != sorted(
-                r.bill.gross for r in rows if r.bill
+            invalid = re.search(
+                r"(?<!\d)(?:[-−]\s*(?:₹|inr|rs\.?)?|(?:₹|inr|rs\.?)\s*[-−])\s*\d",
+                req.question,
+                re.IGNORECASE,
+            )
+            try:
+                amounts = bill_amounts(req.question)
+            except ValueError:
+                amounts = []
+                invalid = True
+            if amounts and len(amounts) > 1:
+                pairs = household_expenses(req.question)
+                if not pairs and interpret(req.question).treatments:
+                    invalid = True
+                remaining = list(zip(rows, groups))
+                for item in pairs:
+                    matched = [
+                        i
+                        for i, (row, group) in enumerate(remaining)
+                        if row.bill
+                        and row.bill.gross == item["paise"]
+                        and (
+                            not item["member_id"] or row.member_id == item["member_id"]
+                        )
+                        and matches_treatment(item["treatment"], row, group)
+                    ]
+                    if len(matched) != 1:
+                        invalid = True
+                        break
+                    remaining.pop(matched[0])
+            if invalid or (
+                amounts
+                and sorted(amounts) != sorted(r.bill.gross for r in rows if r.bill)
             ):
                 issues.append(
                     issue("bill", "Check question amounts against the entered bills.")
                 )
     return {
+        "document_groups": [[r["document"] for r in group] for group in groups],
         "resolved": [r.model_dump(mode="json") for r in rows],
         "findings": [
             dict(item, id=f"R{s['revision']}-{i + 1}") for i, item in enumerate(issues)
@@ -389,7 +616,11 @@ def assess(s):
 
 def describe(ledger):
     def money(n):
-        return f"INR {n // 100:,}.{n % 100:02d}"
+        digits = str(n // 100)
+        groups = [digits[-3:]]
+        for i in range(len(digits) - 3, 0, -2):
+            groups.insert(0, digits[max(i - 2, 0) : i])
+        return "INR " + ",".join(groups) + f".{n % 100:02d}"
 
     a, b = ledger["first"], ledger["second"]
     return (

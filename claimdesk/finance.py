@@ -20,3 +20,25 @@ def coordinate(
     balance = eligible_paise - primary_paid_paise
     secondary = min(balance, secondary_normal_paise)
     return Split(secondary, balance - secondary)
+
+
+def hospital_balance(figures: dict[str, int]) -> dict:
+    """Compare a final invoice to recorded credits. An approval is never a credit."""
+    if any(type(v) is not int or v < 0 for v in figures.values()):
+        raise ValueError("Amounts must be nonnegative integer paise.")
+    if "authorized" in figures and "posted" not in figures:
+        return {"status": "pending", "remaining": None}
+    if "receipts" in figures and {"advance", "posted", "authorized"} & figures.keys():
+        return {"status": "held", "remaining": None}
+    if "net" not in figures or not {"advance", "posted", "receipts"} & figures.keys():
+        return {"status": "incomplete", "remaining": None}
+    remaining = figures["net"] - sum(
+        figures.get(k, 0) for k in ("advance", "posted", "receipts")
+    )
+    if remaining < 0:
+        return {"status": "held", "remaining": None}
+    targets = [figures[k] for k in ("outstanding", "asked") if k in figures]
+    status = "calculated"
+    if targets:
+        status = "matched" if all(t == remaining for t in targets) else "difference"
+    return {"status": status, "remaining": remaining}

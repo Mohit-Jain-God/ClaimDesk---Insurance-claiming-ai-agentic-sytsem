@@ -15,10 +15,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
 TASKS = {
+    "follow_up": "follow-up.md",
     "plan": "supervisor.md",
     "intent": "intent.md",
     "vision": "vision.md",
     "select_policy_evidence": "policy-evidence.md",
+    "explain_policy": "explain-policy.md",
 }
 
 

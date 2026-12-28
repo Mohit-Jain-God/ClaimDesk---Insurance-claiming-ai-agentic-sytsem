@@ -22,6 +22,36 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 async def check(provider, task):
+    if task == "plan":
+        from claimdesk.planning import Proposal as PlanProposal
+
+        output, trace = await provider.generate(
+            task,
+            json.dumps(
+                {"question": "How much will I pay?", "has_documents": True, "retry": 0}
+            ),
+            PlanProposal,
+            consent=True,
+        )
+        print_usage(trace)
+        return "COST_ANALYSIS" in output.intents and "calculate" in output.actions
+    if task == "follow_up":
+        from claimdesk.conversation import Topic
+
+        output, trace = await provider.generate(
+            task,
+            json.dumps(
+                {
+                    "question": "Which plan pays first?",
+                    "has_result": True,
+                    "hypothetical": False,
+                }
+            ),
+            Topic,
+            consent=True,
+        )
+        print_usage(trace)
+        return output.focus == "order"
     if task == "intent":
         question = (
             "My husband needs knee surgery costing 4.5 lakh and I have "
@@ -109,7 +139,9 @@ async def main():
         "--authorize-live-synthetic", action="store_true", required=True
     )
     parser.add_argument(
-        "tasks", nargs="+", choices=["intent", "vision", "select_policy_evidence"]
+        "tasks",
+        nargs="+",
+        choices=["intent", "vision", "select_policy_evidence", "plan", "follow_up"],
     )
     args = parser.parse_args()
     settings = dotenv_values(ROOT / ".env", encoding="utf-8-sig", interpolate=False)

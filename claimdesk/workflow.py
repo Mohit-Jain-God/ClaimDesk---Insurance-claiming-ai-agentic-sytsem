@@ -14,7 +14,17 @@ from . import capabilities
 from .insurers import LABEL, MissingSchedule
 from .planning import Proposal, Request, State, decide
 from .provider import Config, Gemini
-from .review import assess, describe, issue, query, resolve, site_evidence, values
+from .review import (
+    assess,
+    checklist,
+    describe,
+    evidence_lines,
+    grouped_records,
+    issue,
+    query,
+    required_sites,
+    resolve,
+)
 
 POOL = ThreadPoolExecutor(6)
 
@@ -95,7 +105,7 @@ class Workflow:
             "started": stamp,
             "retry": attempt,
             "evidence": ref,
-            "mode": "live" if tool == "plan" else "local",
+            "mode": "live" if tool in ("plan", "follow_up") else "local",
         }
         self.log(s["case_id"], dict(event, status="started"))
         try:
@@ -116,7 +126,7 @@ class Workflow:
                 event["evidence"] = result["source"]
             if tool == "extract":
                 event["evidence"] = f"{len(result['records'])} records"
-            if tool == "plan":
+            if tool in ("plan", "follow_up"):
                 event.update(
                     {
                         k: result[1].get(k)
@@ -205,7 +215,8 @@ class Workflow:
             and (
                 "documents" not in paths
                 or all(
-                    e["member_id"] and e["treatment"] for e in s["request"]["entries"]
+                    e["member_id"] and e["treatment"] and e["service_date"]
+                    for e in s["request"]["entries"]
                 )
             )
         ):
@@ -316,10 +327,10 @@ class Workflow:
         rows, _ = resolve(req, s["records"])
         if s["failures"] and not s["sources"]:
             return {"sources": [[] for r in rows]}
-        if "insurance" in s["plan"]["actions"] and (
-            not s["sources"]
-            or [query(r) for r in rows] != [query(r) for r in req.entries]
-        ):
+        # With incomplete lookup keys the graph waits for extraction.
+        # A parallel lookup uses all three explicit keys, and discrepancies
+        # against the document are handled by assess before arithmetic.
+        if "insurance" in s["plan"]["actions"] and not s["sources"]:
             return self.insurance(s)
         return {}
 
@@ -380,7 +391,7 @@ class Workflow:
         actions = {f["action"] for f in s["findings"]}
         required = s.get("required_sites", [])
         if any("laterality" in f["reason"] for f in s["findings"]):
-            required = sorted(set(required + site_evidence(s["records"])))
+            required = sorted(set(required + required_sites(s)))
         if s["revision"] >= 3 or actions & {"REQUIRE_HUMAN_REVIEW", "BLOCK_OUTPUT"}:
             status = "REQUIRES_REVIEW"
         elif "REQUEST_DOCUMENT" in actions:
@@ -412,7 +423,7 @@ class Workflow:
                     "fields": [
                         k
                         for k in s["request"]
-                        if s["request"][k] != update["request"][k]
+                        if s["request"][k] != update["request"].get(k)
                     ],
                 },
             ],
@@ -456,18 +467,18 @@ class Workflow:
                 }
             )
         if "checklist" in s["plan"]["actions"]:
-            if not any(
-                values(s["records"], key) for key in ("net", "gross", "estimate")
-            ):
-                out["missing"].append("Invoice or estimate")
-            if not any(values(s["records"], key) for key in ("findings", "diagnosis")):
-                out["missing"].append("Clinical report")
+            out["missing"] = checklist(s)
         if "draft" in s["plan"]["actions"]:
-            for row, pair, text in zip(
-                s["resolved"], s["sources"], out["explanations"], strict=True
+            for row, pair, text, group in zip(
+                s["resolved"],
+                s["sources"],
+                out["explanations"],
+                grouped_records(s),
+                strict=True,
             ):
+                facts = "\n".join(evidence_lines(group, s.get("codes", [])))
                 for p in pair:
                     out["drafts"].append(
-                        f"Draft only · To {p['issuer']} · {p['terms']['policy_id']}\nPlease review {row['treatment']} for {p['patient']} under the {p['terms']['relationship']} plan. Please verify attached clinical evidence and confirm eligibility.\n{text}\nSimulation only. No decision or submission."
+                        f"Draft only · To {p['issuer']} · {p['terms']['policy_id']}\nPlease review {row['treatment']} for {p['patient']} under the {p['terms']['relationship']} plan. Please verify attached clinical evidence and confirm eligibility.\n{facts}\n{text}\nSimulation only. No decision or submission."
                     )
         return out

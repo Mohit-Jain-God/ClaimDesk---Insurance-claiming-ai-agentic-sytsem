@@ -19,6 +19,9 @@ class Entry(Contract):
 
 
 class Request(Contract):
+    conversation: bool = False
+    sample: bool = False
+    note: str = Field(default="", max_length=500)
     question: str = Field(min_length=1, max_length=500)
     entries: list[Entry] = Field(
         default_factory=lambda: [Entry()], min_length=1, max_length=6
@@ -91,6 +94,7 @@ class State(TypedDict, total=False):
     plan: dict
     uploads: list[dict]
     records: list[dict]
+    document_groups: list[list[int]]
     codes: list[dict]
     resolved: list[dict]
     sources: list[list[dict]]
@@ -160,6 +164,28 @@ def decide(
         "UNSUPPORTED_REQUEST"
     ]
     tasks = []
+    if (
+        req.conversation
+        and not uploads
+        and not req.edition
+        and not any(e.member_id or e.bill for e in req.entries)
+        and re.search(
+            r"^(what (is|are)|explain|how does|can i use|who pays first|which .*pays first)\b",
+            req.question,
+            re.IGNORECASE,
+        )
+        and re.search(
+            r"deductible|coinsurance|co-?pay|both .*polic|pays first|coordination of benefits",
+            req.question,
+            re.IGNORECASE,
+        )
+        and not re.search(r"\bmy\b", req.question, re.IGNORECASE)
+    ):
+        return Plan(
+            intents=["POLICY_QUESTION"],
+            actions=["checklist"],
+            reason="General education only",
+        )
     if uploads or set(intents) & {
         "DOCUMENT_EXTRACTION",
         "MEDICAL_INFORMATION_QUERY",

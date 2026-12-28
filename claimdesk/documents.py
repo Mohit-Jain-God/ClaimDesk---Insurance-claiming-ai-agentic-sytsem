@@ -58,7 +58,7 @@ def parse_inr(value: str) -> int:
         raise ValueError("Use nonnegative INR amounts with up to two decimal places.")
     rupees = int(parts[1].replace(",", ""))
     if rupees >= 10**10:
-        raise ValueError("Amount exceeds the demo limit.")
+        raise ValueError("Amount exceeds the supported INR limit.")
     return rupees * 100 + int((parts[2] or "").ljust(2, "0"))
 
 

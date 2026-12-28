@@ -1,0 +1,178 @@
+{
+  "case_id": "7c2c1aac-08cc-4e99-80a5-5b3d49ed5fb8",
+  "revision": 0,
+  "units": "integer paise",
+  "totals": {
+    "gross": 48000000,
+    "eligible_patient": [
+      0,
+      0
+    ],
+    "eligible": 48000000,
+    "primary": 37040000,
+    "secondary": 10960000,
+    "patient": 0,
+    "insured": 48000000,
+    "coverage": "100.00",
+    "providers": {
+      "Cedar Health": 11560000,
+      "Harbour Care": 36440000
+    }
+  },
+  "ledgers": [
+    {
+      "bill": {
+        "gross": 3000000,
+        "excluded": 0,
+        "nonpayable": 0,
+        "adjustment": 0,
+        "advance": 0
+      },
+      "eligible": 3000000,
+      "first": {
+        "terms": {
+          "provider": "cedar",
+          "policy_id": "cedar-M101",
+          "member_id": "M101",
+          "relationship": "employee",
+          "limit": 30000000,
+          "used": 2000000,
+          "deductible": 500000,
+          "deductible_used": 100000,
+          "copay": 100000,
+          "coinsurance_bps": 1000,
+          "oop": 5000000,
+          "oop_used": 100000,
+          "sublimit": 1800000
+        },
+        "deductible_before": 400000,
+        "deductible_applied": 400000,
+        "deductible_after": 0,
+        "copayment": 100000,
+        "coinsurance": 250000,
+        "oop_relief": 0,
+        "remaining_cover": 28000000,
+        "normal": 1800000
+      },
+      "second": {
+        "terms": {
+          "provider": "harbour",
+          "policy_id": "harbour-M101",
+          "member_id": "M101",
+          "relationship": "dependent",
+          "limit": 40000000,
+          "used": 2000000,
+          "deductible": 1000000,
+          "deductible_used": 100000,
+          "copay": 50000,
+          "coinsurance_bps": 2000,
+          "oop": null,
+          "oop_used": 0,
+          "sublimit": 1800000
+        },
+        "deductible_before": 900000,
+        "deductible_applied": 900000,
+        "deductible_after": 0,
+        "copayment": 50000,
+        "coinsurance": 410000,
+        "oop_relief": 0,
+        "remaining_cover": 38000000,
+        "normal": 1640000
+      },
+      "primary": 1800000,
+      "balance": 1200000,
+      "secondary": 1200000,
+      "patient": 0,
+      "rule": "campus-v1/employee-first/lesser-of"
+    },
+    {
+      "bill": {
+        "gross": 45000000,
+        "excluded": 0,
+        "nonpayable": 0,
+        "adjustment": 0,
+        "advance": 0
+      },
+      "eligible": 45000000,
+      "first": {
+        "terms": {
+          "provider": "harbour",
+          "policy_id": "harbour-M102",
+          "member_id": "M102",
+          "relationship": "employee",
+          "limit": 40000000,
+          "used": 2000000,
+          "deductible": 1000000,
+          "deductible_used": 100000,
+          "copay": 50000,
+          "coinsurance_bps": 2000,
+          "oop": null,
+          "oop_used": 0,
+          "sublimit": 40000000
+        },
+        "deductible_before": 900000,
+        "deductible_applied": 900000,
+        "deductible_after": 0,
+        "copayment": 50000,
+        "coinsurance": 8810000,
+        "oop_relief": 0,
+        "remaining_cover": 38000000,
+        "normal": 35240000
+      },
+      "second": {
+        "terms": {
+          "provider": "cedar",
+          "policy_id": "cedar-M102",
+          "member_id": "M102",
+          "relationship": "dependent",
+          "limit": 30000000,
+          "used": 2000000,
+          "deductible": 500000,
+          "deductible_used": 100000,
+          "copay": 100000,
+          "coinsurance_bps": 1000,
+          "oop": 5000000,
+          "oop_used": 100000,
+          "sublimit": 30000000
+        },
+        "deductible_before": 400000,
+        "deductible_applied": 400000,
+        "deductible_after": 0,
+        "copayment": 100000,
+        "coinsurance": 4450000,
+        "oop_relief": 50000,
+        "remaining_cover": 28000000,
+        "normal": 28000000
+      },
+      "primary": 35240000,
+      "balance": 9760000,
+      "secondary": 9760000,
+      "patient": 0,
+      "rule": "campus-v1/employee-first/lesser-of"
+    }
+  ],
+  "document_groups": [
+    [
+      1
+    ],
+    [
+      2,
+      3
+    ]
+  ],
+  "codes": [
+    {
+      "term": "Therapeutic exercise for strength, 30 minutes",
+      "code": "97110",
+      "system": "CPT",
+      "version": "demo-pt-v1",
+      "source": "CMS A56566 · therapeutic exercise",
+      "document": 1,
+      "page": 1,
+      "quote": "Service: Therapeutic exercise for strength, 30 minutes",
+      "provenance": "reference suggestion",
+      "review_required": true,
+      "caution": "Confirm timing, direct contact and treatment notes."
+    }
+  ]
+}
