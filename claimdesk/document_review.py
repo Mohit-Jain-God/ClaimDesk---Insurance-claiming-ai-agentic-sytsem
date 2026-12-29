@@ -1,5 +1,6 @@
 """Local document checks. No claims, decisions, account lookups or saved files."""
 
+import json
 import re
 from collections import defaultdict
 from typing import Annotated, Literal
@@ -140,6 +141,20 @@ def rejection(pages):
                     re.IGNORECASE,
                 ):
                     decisions.add("cashless")
+                elif (
+                    decisions == {"cashless"}
+                    and label
+                    and re.match(
+                        r"^(?:reason for (?:denial|rejection)|rejection reason)\s*[:\-]",
+                        sentence,
+                        re.IGNORECASE,
+                    )
+                    and not re.search(
+                        r"\b(?:claim|reimbursement)\b", sentence, re.IGNORECASE
+                    )
+                ):
+                    # A reason heading on the next line explains the same event.
+                    continue
                 elif re.search(
                     r"\bclaim\b|reason (?:for|of) |grounds for |(?:denial|rejection|repudiation) reason",
                     sentence,
@@ -512,12 +527,62 @@ def bill_report(items, figures, sources, issues, asked, text):
     }
 
 
-def review_files(kind, docs, confirmed, asked, text):
+def review_files(kind, docs, confirmed, asked, text, corrections=None):
     records = inspect_documents(
         [("attachment", doc) for doc in docs], bill_scan=kind == "bill"
     )
     if kind == "bill":
-        return bill(records, confirmed, asked, text)
+        from .intake import validate_record
+
+        # Only a single, labelled amount may be replaced for each field.
+        # The original line and page remain unchanged. Never change a field
+        # category, turn an approval into a credit, or erase a global hold.
+        edits = corrections or {}
+        fields = {}
+        for key in sorted(BILL_FIELDS):
+            hits = [(r, f) for r in records for f in r.fields if f.field == key]
+            if len(hits) != 1:
+                continue
+            record, f = hits[0]
+            issue = f"Verify {key} on page {f.page}."
+            original = f.value
+            status = (
+                "Needs review"
+                if f.method == "OCR" or f.paise is None
+                else "Confirmed by document"
+            )
+            if key in edits:
+                if any(
+                    "currency" in i.lower() or "conflict" in i.lower()
+                    for i in record.issues
+                ):
+                    raise ValueError(
+                        "Resolve conflicting sources or currency before editing."
+                    )
+                f.paise = parse_inr(edits[key])
+                if issue in record.issues:
+                    record.issues.remove(issue)
+                status = "Confirmed by user"
+            fields[key] = {
+                "original": original,
+                "value": edits.get(key, original),
+                "paise": f.paise,
+                "method": f.method,
+                "page": f.page,
+                "document": record.document,
+                "quote": f.quote,
+                "status": status,
+            }
+        if edits.keys() - fields.keys():
+            raise ValueError(
+                "Edit only a single labelled figure in the original records."
+            )
+        if edits:
+            for record in records:
+                validate_record(record)
+        result = bill(records, confirmed, asked, text)
+        result["review_fields"] = fields
+        return result
     return rejection(records[0].pages)
 
 
@@ -531,8 +596,16 @@ async def review(
     bill_total: Annotated[str, Form(max_length=40)] = "",
     receipt_total: Annotated[str, Form(max_length=40)] = "",
     balance_shown: Annotated[str, Form(max_length=40)] = "",
+    corrections: Annotated[str, Form(max_length=800)] = "{}",
 ):
     text = text.strip()
+    edits = json.loads(corrections)
+    if (
+        not isinstance(edits, dict)
+        or (edits and kind != "bill")
+        or any(not isinstance(v, str) or len(v) > 40 for v in edits.values())
+    ):
+        raise ValueError("Check the edited amounts.")
     if kind == "summary":
         if file or text:
             raise ValueError(
@@ -566,4 +639,6 @@ async def review(
             raise ValueError("Use PDF, JPG or PNG files up to 5 MB each.")
         docs.append(Document(upload.content_type, await upload.read()))
     amount = parse_inr(asked) if asked.strip() else None
-    return await run_in_threadpool(review_files, kind, docs, same_episode, amount, text)
+    return await run_in_threadpool(
+        review_files, kind, docs, same_episode, amount, text, edits
+    )

@@ -231,6 +231,12 @@ def procedure_sites(text):
     return {(a or b).lower() for a, b in JOINT_PROCEDURE.findall(text)}
 
 
+MULTIPLE = re.compile(
+    r"\b(?:(?:two|multiple|dual|more than one|both|several|other) (?:health )?(?:insurance|polic\w*|plans?|covers?|insurers?)|primary (?:insurer|payer|policy)|(?:pay|pays|claim|use|file) first|first (?:insurer|payer)|coordination of benefits|company.{0,25}personal insurance)\b",
+    re.IGNORECASE,
+)
+
+
 def search(key, question, path=None, *, limit=3):
     with closing(database(path or DB)) as db:
         rows = db.execute(
@@ -249,6 +255,8 @@ def search(key, question, path=None, *, limit=3):
     tokens = [Counter(terms(r["body"])) for r in rows]
     lengths = [sum(t.values()) for t in tokens]
     avg = max(1, sum(lengths) / len(rows))
+    if MULTIPLE.search(question):
+        question += " multiple policies indemnity chosen primary insurer"
     q = set(terms(question))
     lexical = [0.0] * len(rows)
     for word in q:
@@ -278,9 +286,27 @@ def search(key, question, path=None, *, limit=3):
         )
     else:
         ranking = [i for i, _ in scores.most_common()]
+    if MULTIPLE.search(question):
+        anchors = [
+            i
+            for i, r in enumerate(rows)
+            if re.search(r"\bmultiple policies\b", r["body"], re.IGNORECASE)
+            and re.search(
+                r"settlement|primary|indemnity|right to|choose",
+                r["body"],
+                re.IGNORECASE,
+            )
+        ]
+        ranking = list(dict.fromkeys([*anchors, *ranking]))
+    else:
+        anchors = []
     evidence = []
     for i in ranking:
-        if not sites and (not q.intersection(tokens[i]) or semantic[i] < 0.26):
+        if (
+            not sites
+            and i not in anchors
+            and (not q.intersection(tokens[i]) or semantic[i] < 0.26)
+        ):
             continue
         r = rows[i]
         if (r["page"], r["label"], r["body"]) not in targets:

@@ -16,7 +16,13 @@ from .intent import normalize
 from .provider import Strict
 
 TYPES_BY_TEXT = [
-    ("settlement_letter", "settlement letter|settlement advice"),
+    ("settlement_letter", "settlement letter|settlement advice|settlement statement"),
+    ("cashless_approval", r"cashless approval|pre[- ]?authori[sz]ation letter"),
+    ("rejection_letter",r"claim (?:rejection|denial)|rejection letter"),
+    ("policy_schedule",r"policy schedule"),
+    ("consultation_report",r"consultation report"),
+    ("advance_receipt",r"advance receipt|deposit receipt"),
+    ("payment_receipt",r"payment receipt|receipt for payment"),
     ("insurance_card", "insurance card|membership card"),
     ("policy", "policy wording|policy prospectus"),
     ("discharge_summary", "discharge summary"),
@@ -91,7 +97,13 @@ LABEL = re.compile("(?:" + "|".join(ALIASES.values()) + ")", re.IGNORECASE)
 
 
 def field_lines(text):
-    lines = text.splitlines()
+    # PSM 6 often inserts an empty line between a stacked label and value.
+    # Only bridge one blank, and only for an explicit numeric amount.
+    lines=text.splitlines()
+    for j in range(1,len(lines)-1):
+        if not lines[j].strip() and lines[j-1] and LABEL.fullmatch(lines[j-1].strip()) and re.match(r"^\s*(?:INR|Rs\.?|₹)?\s*\d",lines[j+1],re.IGNORECASE):
+            lines[j]=None
+    lines=[line for line in lines if line is not None]
     i = 0
     while i < len(lines):
         if (

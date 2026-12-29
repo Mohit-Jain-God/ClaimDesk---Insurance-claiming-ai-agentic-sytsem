@@ -121,3 +121,19 @@ A conversation can identify distinct treatment and amount clauses in a question.
 - `document_groups` lists one-based document numbers per resolved row.
 - `draft_options` contains member, patient, documents, needed and reimbursement for each released ledger. The case-level letters and reimbursement flags mean at least one member qualifies. A household estimate alone does not enable drafts.
 - `codes` can include term, code, system, version, source, document, page, quote, provenance, review_required and optional caution. The optional service field is extracted from a labelled service, therapy service or treatment detail line. See [review-only patterns](HOUSEHOLD_DEMO.md#review-only-code-references).
+
+## Product reliability additions
+
+Use the records launcher on loopback. These routes accept fictional inputs only and make no external submissions. Unknowns are distinct from zero. Monetary outputs are integer paise. Preserve the original reported expression alongside the normalized amount. Malformed scales and unresolved combined services require correction before releasing a guided estimate.
+
+| POST path | Input | Result and limits |
+|---|---|---|
+| /api/records/assistance | JSON question (1–1,200 characters), optional edition (up to 64), optional papers (up to 8 entries) | state contains admission, cashless, payment, journey, evidence, conflict and hypothetical flags. action and suggested guide navigation. money contains typed mentions. papers reports Available, Needs correction or Check requirement with page hints. evidence and notice describe the selected edition. |
+| /api/records/settlement | JSON strings gross, eligible, received and deposit plus optional requested, each up to 40 characters. confirmed must be true. | Returns gross, eligible, received, deposit, outside, unexplained, liability, remaining, possible_refund, requested and difference. A positive difference means the hospital requested more than the computed balance. Compare actual posted credits only. |
+| /api/records/simulation/review | JSON question (3–500), treatment (2–90) and a 64-character edition key | Accepts a verified public edition only. Runs an investigation with no assigned schedule or usable balance. No authenticated case, reply or persistent queue entry is created. |
+| /api/records/review | Existing multipart bill review plus optional corrections as a JSON object string (800 characters max, string values up to 40 each) | For a bill, review_fields maps unique field names to original, value, paise, method, page, document, quote and status. Resubmit the files with edits. Conflicts or ambiguous fields require better evidence. Typed summary comparison remains separate. |
+| /api/records/group/reply | Existing authenticated request with optional reviewed flag | The UI requires confirmation and sends true. A true flag records officer, review and timestamp with the reply. Explicit false returns 422. Older clients may omit the flag and will have no confirmation row. An already answered review returns 409. |
+
+The new state describes the user's report. It cannot authenticate a claim status or establish a payment. Keep edition identifiers and quotes scoped to the same request. The server remains authoritative for calculations.
+
+POST /api/records/compare-orders compares user-supplied written estimates for the same bill. Send gross as an INR string, source_a and source_b as nonblank document references (100 characters each), a_first and b_first as two INR strings each in payment order (40 characters per amount), and both_permitted as true. Both pairs are already coordinated. Overpayment, missing references and missing permission block comparison. Returns a_first and b_first remaining paise and lower as a_first, b_first or equal. This route neither verifies the references nor stores the quotes.

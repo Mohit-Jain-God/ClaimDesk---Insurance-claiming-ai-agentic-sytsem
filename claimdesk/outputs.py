@@ -285,11 +285,7 @@ def request_letter(view, plan, index):
             line(title, 22),
             line(
                 "To "
-                + plan["issuer"]
-                + "  /  "
-                + plan.get("product", "")
-                + "  /  "
-                + plan["source"],
+                + "  /  ".join(filter(None,(plan["issuer"],plan.get("product"),plan["source"]))),
                 12,
             ),
             line(

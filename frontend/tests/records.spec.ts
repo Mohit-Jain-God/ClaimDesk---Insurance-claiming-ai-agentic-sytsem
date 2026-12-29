@@ -5,6 +5,15 @@ test('records workspace isolates statements, estimates and public editions',asyn
   test.setTimeout(140000)
   test.skip(process.env.CLAIMDESK_RECORDS_TEST!=='1','Run against the records launcher only')
   await page.goto('/')
+  const openNavigation = async () => {
+    if (info.project.name === 'mobile') {
+      const menu = page.getByRole('button', { name: 'Menu', exact: true })
+      await expect(menu).toHaveAttribute('aria-expanded', 'false')
+      await menu.click()
+      await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+    }
+  }
+  await openNavigation()
   await page.getByRole('button',{name:'Statement calculator'}).click()
   await expect(page.getByText('Estimate your share')).toBeVisible()
   await expect(page.getByText(/Cedar Health|Harbour Care|Sen household|M101|campus-v1/)).toHaveCount(0)
@@ -23,6 +32,7 @@ test('records workspace isolates statements, estimates and public editions',asyn
   await page.getByText(/I checked the three/).click()
   await page.getByText('Calculate estimate').click()
   await expect(page.getByRole('alert')).toContainText('conflicting')
+  await openNavigation()
   await page.getByRole('button',{name:'Policy library'}).click()
   await expect(page.getByText('Prudential Health India',{exact:true})).toBeVisible()
   await expect(page.getByText('HDFC ERGO',{exact:true})).toBeVisible()

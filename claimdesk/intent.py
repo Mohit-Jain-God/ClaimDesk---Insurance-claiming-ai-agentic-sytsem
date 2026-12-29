@@ -1,10 +1,9 @@
 import re
-from decimal import Decimal
 from typing import Literal
 
 from pydantic import Field
 
-from .documents import parse_inr
+from .money import AMOUNT, BILL_AMOUNT, money_facts, normalize
 from .provider import Strict
 
 Category = Literal[
@@ -36,28 +35,6 @@ ROUTES = {
     "PRE_AUTHORIZATION_PREPARATION": r"pre.?auth|prior authorization",
     "CLARIFICATION": r"clarify|what do you mean",
 }
-UNIT = {"k": 1000, "thousand": 1000, "lakh": 100000, "crore": 10000000}
-NUM = r"[0-9][0-9,]*(?:\.[0-9]+)?"
-TERM = rf"{NUM}\s*(?:crore|lakh|thousand|k)\b"
-AMOUNT = re.compile(
-    rf"(?:₹|rs\.?|inr)\s*(?:{TERM}(?:\s+{TERM})*|{NUM})|{TERM}(?:\s+{TERM})*",
-    re.IGNORECASE,
-)
-
-
-def normalize(raw: str) -> int:
-    value = re.sub(r"^(?:₹|rs\.?|inr)\s*", "", raw.strip(), flags=re.IGNORECASE)
-    if re.fullmatch(rf"{TERM}(?:\s+{TERM})*", value, re.IGNORECASE):
-        total = sum(
-            Decimal(num.replace(",", "")) * UNIT[unit.lower()] * 100
-            for num, unit in re.findall(
-                rf"({NUM})\s*(crore|lakh|thousand|k)", value, re.IGNORECASE
-            )
-        )
-        if total != total.to_integral_value() or total >= 10**12:
-            raise ValueError("Invalid precision or amount")
-        return int(total)
-    return parse_inr(value)
 
 
 class Intent(Strict):
@@ -77,7 +54,7 @@ def interpret(question: str) -> Intent:
         re.IGNORECASE,
     )
     treatments = re.findall(
-        r"(?:\b(?:left |right )?(?:knee|hip|shoulder|ACL) (?:surgery|replacement|reconstruction)|physiotherapy|MRI)",
+        r"(?:\b(?:left |right )?(?:knee|hip|shoulder|ACL) (?:surgery|replacement|reconstruction)|physiotherapy|MRI|chemotherapy|radiotherapy|dialysis|diagnostic tests?|cataract surgery|consultation|medicines?|room rent|consumables?|CT scan|angioplasty|appendectomy|endoscopy|ultrasound|blood tests?|dental treatment|spinal decompression|hydrotherapy|ECG|X[- ]?ray|PET(?: scan)?|immunotherapy|infusion|biopsy|radiation therapy)\b",
         question,
         re.IGNORECASE,
     )
@@ -109,6 +86,10 @@ def expense_clauses(question):
 
 
 def grounded_intent(intent: Intent, question: str):
+    # A prefix such as "₹2" occurs literally in "₹2 lakh" but changes the value.
+    spans = {m[0] for m in AMOUNT.finditer(question)}
+    if any(amount not in spans for amount in intent.amounts):
+        raise ValueError("Unverified amount. Keep the full currency and scale.")
     for mention in intent.people + intent.treatments + intent.amounts:
         if not mention or mention.casefold() not in question.casefold():
             raise ValueError("Unverified question evidence")
@@ -140,17 +121,8 @@ def grounded_intent(intent: Intent, question: str):
         **intent.model_dump(),
         "amounts_paise": [normalize(x) for x in intent.amounts],
         "expenses": expenses,
+        "money": money_facts(question),
     }
-
-
-# Include explicitly labelled bare rupees, without treating IDs or
-# dates as bills. A minus must never be stripped by tokenization.
-BILL_AMOUNT = re.compile(
-    rf"(?:{AMOUNT.pattern})|"
-    r"\b(?:bill|estimate|invoice|total|costs?|amount)\s*(?:is|of|:|=)?\s*"
-    rf"(?P<bare>{TERM}(?:\s+{TERM})*|\d(?:[\d,]*\d)?(?:\.\d+)?)(?![\w%-]|[.,]\d)",
-    re.IGNORECASE,
-)
 
 
 def bill_amounts(text):

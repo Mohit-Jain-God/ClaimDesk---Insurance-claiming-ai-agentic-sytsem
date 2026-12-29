@@ -530,7 +530,7 @@ function OfficerReply({
     try {
       await act(
         'reply',
-        { id: r.id, reply: draft.trim() },
+        { id: r.id, reply: draft.trim(), reviewed: confirmed },
         () => panel.current?.close(),
         (message) => {
           setPostError(message)
@@ -748,6 +748,10 @@ function OfficerQueue({ data, act }: Props) {
               {r.name} ({r.member}) · {r.company} · Care date {displayDate(r.date)}
             </small>
             <p>{r.question || 'Please check coverage for this treatment.'}</p>
+            <small>
+              {r.citations.length ? 'Policy references available' : 'Policy evidence needed'} · Original
+              files stay private
+            </small>
           </div>
           <div>
             <small>{r.amount === null ? 'Cost not supplied' : 'Reported cost'}</small>

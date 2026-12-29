@@ -1,6 +1,12 @@
-# Start using ClaimDesk
+# Start using ClaimDesk AI
+
+[Watch the captioned demo](https://raw.githubusercontent.com/Mohit-Jain-God/ClaimDesk-AI/main/docs/assets/reliability/tour.mp4) or [browse the six examples](docs/DEMO_SCRIPT.md) without installing anything. For a fresh checkout, follow the [installation steps](README.md#run-locally).
 
 Run `./scripts/start.ps1` in PowerShell from the project folder and open [Home](http://127.0.0.1:8000/). Use fictional records only.
+
+## First visit
+
+Open [Explore demo](http://127.0.0.1:8000/#demo). Choose **A balance that looks wrong**, inspect the fictional numbers, confirm them and choose **Reconcile payments**. The hospital is asking for ₹5,000 more than the figures explain. Try changing the deposit and calculate again. For the document workflow try **Conflicting reports**. See [the three-minute demo](docs/DEMO_SCRIPT.md).
 
 ## Ask about a policy
 

@@ -16,6 +16,10 @@ import pymupdf
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 
+from .money import normalize as parse_inr
+
+__all__ = ["Document", "Evidence", "extract", "ocr", "pages", "parse_inr"]
+
 MAX_PAGES = 6
 MAX_PIXELS = 12_000_000
 PDF = "application/pdf"
@@ -27,10 +31,6 @@ LABELS = {
 }
 LINE = re.compile(
     r"^(eligible (?:amount|bill|expense)|primary (?:paid|payment)|secondary normal(?: benefit)?)\s*[:=]\s*(.*)$",
-    re.IGNORECASE,
-)
-CURRENCY = re.compile(
-    r"(?:INR|Rs\.?|₹)?\s*([0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,2}(?:,[0-9]{2}){1,3},[0-9]{3})(?:\.([0-9]{1,2}))?",
     re.IGNORECASE,
 )
 # PyMuPDF cannot be used concurrently by multiple threads.
@@ -52,14 +52,37 @@ class Evidence(BaseModel):
     line: str
 
 
-def parse_inr(value: str) -> int:
-    parts = CURRENCY.fullmatch(value.strip())
-    if not parts:
-        raise ValueError("Use nonnegative INR amounts with up to two decimal places.")
-    rupees = int(parts[1].replace(",", ""))
-    if rupees >= 10**10:
-        raise ValueError("Amount exceeds the supported INR limit.")
-    return rupees * 100 + int((parts[2] or "").ljust(2, "0"))
+def align_photo(image: Image.Image) -> Image.Image:
+    """Deskew a photographed page only when a strong linear paper edge is visible."""
+    from math import atan, degrees
+
+    import numpy as np
+
+    gray = ImageOps.exif_transpose(image).convert("L")
+    if min(gray.size) < 280:
+        return gray
+    # The paper must be lighter than the surround over most of its width.
+    w, h = gray.size
+    x = np.linspace(w // 8, 7 * w // 8, 51).astype(int)
+    strip = np.asarray(gray.crop((0, 0, w, h // 6)))[:, x]
+    if np.median(strip[0]) >= 150:
+        return gray
+    light = strip > 198
+    if not light.any(axis=0).all():
+        return gray
+    y = light.argmax(axis=0)
+    slope, intercept = np.polyfit(x, y, 1)
+    angle = degrees(atan(slope))
+    if not 0.45 <= abs(angle) <= 6 or np.median(abs(y - (slope * x + intercept))) > 1.4:
+        return gray
+    # A dark strip left at the edge can be interpreted as another text line.
+    aligned = gray.rotate(angle, Image.Resampling.BICUBIC, expand=True, fillcolor=0)
+    bounds = aligned.point(lambda p: 255 if p > 198 else 0).getbbox()
+    if bounds:
+        left, top, right, bottom = bounds
+        if right - left >= w * 0.8 and bottom - top >= h * 0.8:
+            return aligned.crop(bounds)
+    return gray
 
 
 def ocr(image: Image.Image, deadline: float) -> str:
@@ -70,15 +93,19 @@ def ocr(image: Image.Image, deadline: float) -> str:
             / "Tesseract-OCR/tesseract.exe"
         )
     buf = io.BytesIO()
-    ImageOps.autocontrast(ImageOps.exif_transpose(image).convert("L")).save(buf, "PNG")
+    ImageOps.autocontrast(align_photo(image)).save(buf, "PNG")
     try:
         result = subprocess.run(
             [executable, "stdin", "stdout", "-l", "eng", "--psm", "6"],
             input=buf.getvalue(),
             env={
-                k: v
-                for k, v in os.environ.items()
-                if k.upper() not in {"GEMINI_API_KEY", "GOOGLE_API_KEY"}
+                "OMP_THREAD_LIMIT": "1",
+                **{
+                    k: v
+                    for k, v in os.environ.items()
+                    if k.upper()
+                    not in {"GEMINI_API_KEY", "GOOGLE_API_KEY", "OMP_THREAD_LIMIT"}
+                },
             },
             capture_output=True,
             check=True,

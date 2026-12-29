@@ -17,12 +17,13 @@ from pydantic import Field, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import benefits, insurers, planning, policy, speech
+from . import benefits, insurers, planning, speech
 from .analysis import Inputs, analyze
 from .benefits import Bill, Contract
 from .documents import Document, parse_inr
 from .intake import inspect_documents
-from .intent import BILL_AMOUNT, interpret, normalize
+from .intent import interpret
+from .money import money_facts
 from .planning import Entry
 from .records import policy_db
 from .review import missing_fields, resolve_one, values
@@ -102,25 +103,28 @@ class State(TypedDict, total=False):
 
 def expense_amounts(question: str) -> list[int]:
     """Require a bill cue next to a monetary value, especially with mixed policy figures."""
-    amounts = []
-    for match in BILL_AMOUNT.finditer(question):
-        before = question[: match.start()]
-        after = question[match.end() :]
-        if (
-            match["bare"]
-            or re.search(
-                r"\b(?:bill|invoice|costs?|costing|charged?|charges|estimate|priced|total)\s*(?:is|of|at|for|:|=)?\s*$",
-                before,
-                re.IGNORECASE,
-            )
-            or re.match(
-                r"\s+(?:hospital\s+)?(?:bill|invoice|estimate|charges)\b",
-                after,
-                re.IGNORECASE,
-            )
+    facts = money_facts(question)
+    if any(f["reason"] for f in facts):
+        raise ValueError(
+            "Check the full bill amount and currency. Use one exact INR amount."
+        )
+    return [f["paise"] for f in facts if f["entity"] in {"gross", "estimate"}]
+
+
+def check_services(text):
+    # Unknown coordinated services must not disappear just because only
+    # the first procedure has an entry in the simulation catalogue.
+    for clause in re.split(r"[.!?;\n]", text):
+        if not interpret(clause).treatments:
+            continue
+        if re.search(
+            r"\b(?:and|plus|along with|as well as|with)\s+(?!(?:inr|rs|my|the|a|an|i|how|what|is|will|can|does|whether|both|which|its|your|hospital|cost|bill|insurance|policy|plan|coverage|tax|amount|waiting|exclusions?)\b)[a-z]|\s*[+&/]\s*[a-z]|\b(?:and|plus) (?:my |a |an )?(?:father|mother|wife|husband|child|daughter|son)\b",
+            clause,
+            re.IGNORECASE,
         ):
-            amounts.append(normalize(match["bare"] or match[0]))
-    return amounts
+            raise ValueError(
+                "The treatments may differ. Provide an itemized bill for one person and treatment at a time."
+            )
 
 
 def supervise(state):
@@ -181,6 +185,12 @@ def resolve_inputs(state, records):
         re.findall(r"\b(?:cosmetic|cataract) surgery\b", req.question.casefold())
     )
     treatment = row.treatment or req.treatment or next(iter(terms), "")
+    if len(terms) > 1:
+        raise ValueError(
+            "The treatments differ. Provide an itemized bill for one person and treatment at a time."
+        )
+    check_services(req.question)
+    check_services(treatment)
     if not treatment:
         raise ValueError("Enter the treatment name as written by the hospital.")
     if (req.treatment and req.treatment.casefold() != treatment.casefold()) or terms - {
@@ -247,9 +257,15 @@ def verify_plans(state):
     else:
         plans = []
         for selected in sorted(req.plans, key=lambda p: p.role == "secondary"):
-            result = policy.search(
+            from . import policy_qa
+
+            result = policy_qa.prepare(
                 selected.key, state["treatment"] + " " + req.question, policy_db()
             )
+            if not result["evidence"] and state["treatment"]:
+                result = policy_qa.prepare(
+                    selected.key, state["treatment"], policy_db()
+                )
             meta = result["metadata"]
             if meta["profile"] == "synthetic" or any(
                 not e["citation_verified"] or e["document"] != selected.key
@@ -625,9 +641,16 @@ def simulated_coverage(query: insurers.SelectedCover):
 
 
 @router.get("/simulation/example/{kind}")
-def example(kind: Literal["estimate", "report"]):
+def example(kind: Literal["estimate", "report", "conflict"]):
     folder = Path(__file__).resolve().parents[1] / "frontend/public/samples/clinical"
-    source = folder / {"estimate": "estimate.pdf", "report": "corrected.pdf"}[kind]
+    source = (
+        folder
+        / {
+            "estimate": "estimate.pdf",
+            "report": "corrected.pdf",
+            "conflict": "scan.pdf",
+        }[kind]
+    )
     if not source.is_file():
         raise HTTPException(404, "Practice documents unavailable.")
     return FileResponse(source, media_type="application/pdf")

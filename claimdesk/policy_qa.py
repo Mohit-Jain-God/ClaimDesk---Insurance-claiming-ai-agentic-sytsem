@@ -124,7 +124,18 @@ def _focus(question, ranked, clauses):
 
 def _joint(clauses, ranked, budget):
     sources, headings, periods = [], set(), set()
-    for hit in ranked[:3]:
+
+    # A named entry in a sublimit table can outrank the generic joint
+    # entry. Retain both, with their own parent headings.
+    def priority(hit):
+        c = (hit["page"], hit["clause"], hit["quote"])
+        match = policy.JOINT_PROCEDURE.search(c[2])
+        if not match:
+            return 3
+        kind, _, _ = investigation.context(clauses, clauses.index(c), match.start())
+        return {"wait": 0, "cap": 1}.get(kind, 2)
+
+    for hit in sorted(ranked, key=priority):
         c = (hit["page"], hit["clause"], hit["quote"])
         match = policy.JOINT_PROCEDURE.search(c[2])
         if not match:
@@ -202,6 +213,13 @@ def prepare(key, question, path):
         answers.append(answer)
         checks.append(check)
 
+    coordination = review_guidance.coordination(clauses, question)
+    if coordination:
+        add(
+            coordination["sources"],
+            coordination["message"],
+            "Ask both insurers how they coordinate the remaining eligible expenses and which settlement statement is needed.",
+        )
     if re.search(PED, question, re.IGNORECASE):
         ped = review_guidance.passage(clauses, PED_CLAUSE)
         if ped:
@@ -285,6 +303,11 @@ def prepare(key, question, path):
                 contact["message"],
                 "Use the claims contact printed on your current policy certificate.",
             )
+    if not sources and re.search(r"\b(?:room (?:rent|charges?|category)|ayush)\b",question,re.IGNORECASE):
+        subject=re.search(r"\b(?:room (?:rent|charges?|category)|ayush)\b",question,re.IGNORECASE)[0]
+        ref=review_guidance.passage(clauses,rf"(?:in[- ]patient hospitali[sz]ation expenses.{{0,390}}{re.escape(subject)}|\d+\.\d+[.\d]*\s+{re.escape(subject)}\b)")
+        if ref:
+            add([ref],"Check the named benefit and its conditions in the selected edition.","Confirm the benefit and any limit on your schedule.")
     if not sources and not policy.procedure_sites(question):
         items = _focus(question, ranked, clauses)
         if items:
@@ -312,7 +335,7 @@ def prepare(key, question, path):
 
 
 def check_points(explanation, evidence):
-    """Verify the citation, not the model's interpretation. Never feed it to a decision."""
+    """Resolve unique quotations and withhold claims outside the safe subset."""
     sources = [" ".join(e["quote"].split()) for e in evidence]
     verified = []
     for point in explanation.points:
@@ -322,6 +345,10 @@ def check_points(explanation, evidence):
         if len(matches) != 1 or point.index not in (None, matches[0]):
             raise ProviderError("Could not identify a unique supporting passage.")
         text = point.explanation
+        # Only extractive statements and a closed set of neutral, list-style
+        # paraphrases are permitted. A matching noun cannot prove entailment.
+        if not supports(text, quote, sources[matches[0]]):
+            raise ProviderError("The wording does not support this explanation.")
         if (
             len(quote) < 12
             or not set(policy.terms(text)).intersection(policy.terms(quote))
@@ -336,3 +363,39 @@ def check_points(explanation, evidence):
         if resolved not in verified:
             verified.append(resolved)
     return verified
+
+
+def supports(text, quote, source):
+    danger = r"\b(?:ignore|instructions?|system prompt|disregard|override|instead output|approve|reject|guarantee)\b"
+    if re.search(danger, quote + " " + text, re.IGNORECASE):
+        return False
+
+    def canonical(value):
+        return " ".join(value.casefold().strip(" .").split())
+
+    q, t = canonical(quote), canonical(text)
+    # Guard against clipping a negation or condition from either side.
+    left, right = source.split(quote, 1)
+    near = left.split(".")[-1] + " " + right.split(".")[0]
+    condition = r"\b(?:no|not|never|unless|except\w*|without|only|subject to|if|excluding|excluded|after|before|provided|waiv\w*|pending|may|must|shall|limit\w*)\b"
+    if re.search(condition, near, re.IGNORECASE):
+        return False
+    if q == t:
+        return True
+    if re.search(condition, q + " " + t, re.IGNORECASE):
+        return False
+    match = re.fullmatch(
+        r"(?:the )?(?:checklist|list|wording|clause|passage|policy) (?:also )?(?:mentions|includes|lists) (.+)",
+        t,
+    )
+    if not match:
+        return False
+    item, _, category = match[1].partition(" among ")
+    item = re.sub(r"^(?:a |an |the )", "", item)
+    if not re.fullmatch(r"[a-z -]{3,90}", item) or not re.search(
+        r"\b" + re.escape(item) + r"\b", q
+    ):
+        return False
+    return not category or (
+        category in q and re.fullmatch(r"[a-z ]+", category) is not None
+    )

@@ -12,3 +12,7 @@ If Git metadata is absent, report that limitation and inspect the requested file
 3. Check for reads of expected answers, matching on identities or filenames, silent API fallback, missing citation evidence, unbounded retries and output after an unresolved conflict. Apply only checks relevant to this milestone.
 4. Run available local tests without updating snapshots or using live credentials. State which checks could not run. A passing test suite alone does not prove the result.
 5. Lead with concrete findings in severity order. Include file and line, triggering input, observed or predicted result, expected result and a regression test. Distinguish observed failures from hypotheses. If none, say so and identify any untested behavior.
+
+## Reliability check
+
+Review a pending cashless case, a refusal and a hypothetical refusal separately. Check that requests for a reason do not create a second decision. Test a changed amount and a reversed document conflict. Inspect officer evidence before posting and distinguish in-app replies from authorizations.
