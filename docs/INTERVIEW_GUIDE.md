@@ -77,3 +77,12 @@ I verified the project from a separate Windows environment. The checks include 1
 48. **How would you scale writable cases?** Establish authentication and owner-scoped access first. Then consider transactional shared checkpoints, durable work scheduling, idempotency and storage lifecycle controls. Multiple workers against this local store are unsafe.
 49. **What would invalidate a production claim?** Synthetic benefits, absent clinical validation, no live model benchmark, local access boundaries and unexecuted hosting checks. This is an educational prototype.
 50. **What would you investigate next?** Freeze an independently labelled corpus of difficult layouts and plausible distractor clauses, measure false releases by subgroup and calibrate when to request review.
+
+## Four résumé bullets for this build
+
+- Built a local React and FastAPI assistant for hospital billing, reimbursement preparation and employee-to-officer coverage questions using synthetic cases.
+- Integrated edition-scoped policy retrieval with source checks. Retrieved 52 of 53 labelled page targets in the top five on 50 questions about one group policy.
+- Implemented integer-paise expense and settlement calculations with independent checks. Matched the tested payment or settlement expectations in 30 synthetic financial scenarios.
+- Built a 250-case reliability evaluation and browser checks for corrections, drafts and audio. Withheld payment estimates in all 40 tested multi-service and conflicting cases.
+
+For a 30-question rehearsal, use questions 1–12, 16–25, 30–34 and 48–50 above. Use [measured results](FINAL_EVALUATION.md) for the current figures. Distinguish the historical LangGraph workspace from the current guided flow.

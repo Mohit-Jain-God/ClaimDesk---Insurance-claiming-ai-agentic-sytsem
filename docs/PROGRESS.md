@@ -1,5 +1,13 @@
 # ClaimDesk progress
 
+## GitHub presentation · 29 December 2026
+
+The repository is now [ClaimDesk-AI](https://github.com/Mohit-Jain-God/ClaimDesk-AI). The [feature tour](DEMO_SCRIPT.md) includes six synthetic exercises, updated employee and officer screenshots, a captioned browser recording, an example draft and spoken output. The [evaluation](FINAL_EVALUATION.md) distinguishes local checks from unverified integrations.
+
+## Product reliability · December 2026
+
+Implemented shared INR parsing and reported claim state, OCR corrections, evidence checks, hospital and reimbursement help, settlement reconciliation, conditional order comparisons and six editable scenarios. Added the 250-case evaluation and retained the independent regression file unchanged. [Progress and decisions](PRODUCT_RELIABILITY_PROGRESS.md) · [Measured outcomes](FINAL_EVALUATION.md) · [Handoff and open limits](FINAL_HANDOFF.md)
+
 ## GitHub walkthrough · 28 December 2026
 
 The [README](../README.md) follows an employee question through officer review and shows separate reimbursement, settlement and two-plan examples. Six desktop captures in `docs/assets/walkthrough/` use the local app with synthetic inputs. The historical case demo moved to [its own guide](ARCHIVED_DEMO.md). The [discharge invoice](../samples/interview/discharge.pdf) is included so the start guide works on a fresh clone. Added binary file attributes to preserve PDFs and media.

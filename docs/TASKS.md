@@ -1,5 +1,14 @@
 # Development backlog
 
+## Repository presentation
+
+- [x] Refresh the README, six-scenario walkthrough, screenshots and download links for ClaimDesk-AI.
+- [x] Check the synthetic recording and generated PDF and WAV before publication.
+
+## Product reliability · December 2026
+
+Implemented shared INR parsing and reported claim state, OCR corrections, evidence checks, hospital and reimbursement help, settlement reconciliation, conditional order comparisons and six editable scenarios. Added the 250-case evaluation and retained the independent regression file unchanged. [Progress and decisions](PRODUCT_RELIABILITY_PROGRESS.md) · [Measured outcomes](FINAL_EVALUATION.md) · [Handoff and open limits](FINAL_HANDOFF.md)
+
 ## Repository walkthrough
 
 - Added an illustrated employee and officer handoff, three reproducible questions and cost examples, the seven-role run and local setup to the [README](../README.md). Kept earlier demo artefacts in the [archive](ARCHIVED_DEMO.md).
