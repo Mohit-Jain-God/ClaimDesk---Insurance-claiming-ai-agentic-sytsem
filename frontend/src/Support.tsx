@@ -19,10 +19,15 @@ import {
   X,
 } from 'lucide-react'
 import './support.css'
+import { Assistance } from './Assistance'
 import { AgentExample } from './Guided'
 
 export const routes = {
   home: 'Home',
+  hospital: 'Hospital guidance',
+  paid: 'Reimbursement',
+  settlement: 'Reconcile payments',
+  demo: 'Explore demo',
   group: 'Group insurance',
   check: 'Check coverage',
   bill: 'Check a bill',
@@ -34,6 +39,13 @@ export const routes = {
 export type Route = keyof typeof routes
 export type Go = (route: Route) => void
 const tasks = [
+  {
+    key: 'hospital',
+    icon: ShieldCheck,
+    title: 'I’m at the hospital now',
+    body: 'Get cashless help or follow up on a request. No upload needed.',
+    action: 'Get help now',
+  },
   {
     key: 'bill',
     icon: ReceiptText,
@@ -51,9 +63,23 @@ const tasks = [
   {
     key: 'rejection',
     icon: FileSearch,
-    title: 'I heard from my insurer',
-    body: 'Understand a request or denial and prepare a reply you can edit.',
+    title: 'My claim was rejected or delayed',
+    body: 'I heard from my insurer and need to understand the reason or reply.',
     action: 'Review my letter',
+  },
+  {
+    key: 'paid',
+    icon: Files,
+    title: 'I’ve already paid',
+    body: 'Get the documents ready for reimbursement or check a settlement.',
+    action: 'Prepare my records',
+  },
+  {
+    key: 'library',
+    icon: BookOpen,
+    title: 'I have a policy question',
+    body: 'Find the original clause and see what you still need to confirm.',
+    action: 'Find a clause',
   },
 ] as const
 export function Start({ go }: { go: Go }) {
@@ -83,7 +109,7 @@ export function Start({ go }: { go: Go }) {
         </div>
         <img src="/illustration.svg" alt="" />
       </div>
-      <h2>Check a treatment, bill or letter</h2>
+      <Assistance go={go} mode="home" />
       <div className="sp-tasks">
         {tasks.map(({ key, title, body, action, icon: Icon }) => (
           <button key={key} className={'sp-tile sp-' + key} onClick={() => go(key)}>
@@ -99,7 +125,12 @@ export function Start({ go }: { go: Go }) {
           </button>
         ))}
       </div>
-      <h2>Other tools</h2>
+      <div className="row">
+        <h2>Other tools</h2>
+        <button className="outline" onClick={() => go('demo')}>
+          Explore demo <ArrowRight size={16} />
+        </button>
+      </div>
       <div className="sp-more">
         {(
           [
@@ -143,6 +174,19 @@ type Letter = {
   reasons: Source[]
 }
 type Report = {
+  review_fields?: Record<
+    string,
+    {
+      original: string
+      value: string
+      paise: number | null
+      page: number
+      document: number
+      method: string
+      quote: string
+      status: string
+    }
+  >
   figures: Record<string, number>
   held: boolean
   checks: string[]
@@ -499,11 +543,20 @@ function ScanPreview({ file }: { file: File }) {
   )
 }
 
-export function DocumentHelp({ kind, go }: { kind: 'bill' | 'rejection'; go: Go }) {
+export function DocumentHelp({
+  kind,
+  go,
+  example = '',
+}: {
+  kind: 'bill' | 'rejection'
+  go: Go
+  example?: string
+}) {
   const bill = kind === 'bill'
   const [files, setFiles] = useState<File[]>([])
   const [asked, setAsked] = useState('')
   const [manual, setManual] = useState(false)
+  const [edits, setEdits] = useState<Record<string, string>>({})
   const [scanHelp, setScanHelp] = useState(false)
   const [totals, setTotals] = useState({ bill_total: '', receipt_total: '', balance_shown: '' })
   const scan =
@@ -512,8 +565,8 @@ export function DocumentHelp({ kind, go }: { kind: 'bill' | 'rejection'; go: Go 
     ['image/jpeg', 'image/png'].includes(files[0].type) &&
     files[0].size <= 5 * 1024 ** 2
   const [confirmed, setConfirmed] = useState(false)
-  const [text, setText] = useState('')
-  const [paste, setPaste] = useState(false)
+  const [text, setText] = useState(example)
+  const [paste, setPaste] = useState(!!example)
   const [result, setResult] = useState<Report | Letter>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -529,6 +582,7 @@ export function DocumentHelp({ kind, go }: { kind: 'bill' | 'rejection'; go: Go 
     setError('')
   }
   function choose(next: File[]) {
+    setEdits({})
     clear()
     setConfirmed(false)
     setManual(false)
@@ -553,6 +607,7 @@ export function DocumentHelp({ kind, go }: { kind: 'bill' | 'rejection'; go: Go 
     try {
       const form = new FormData()
       form.set('kind', manual ? 'summary' : kind)
+      if (bill && !manual) form.set('corrections', JSON.stringify(edits))
       if (manual) {
         Object.entries(totals).forEach(([key, value]) => form.set(key, value))
       } else {
@@ -872,7 +927,42 @@ export function DocumentHelp({ kind, go }: { kind: 'bill' | 'rejection'; go: Go 
                       Check printed totals separately
                     </button>
                   )}
-                  <BillResult report={result} />
+                  {result.review_fields && Object.keys(result.review_fields).length > 0 && (
+                    <details className="card stack" open={result.held}>
+                      <summary>Check or correct extracted amounts</summary>
+                      <form className="stack" onSubmit={submit}>
+                        {Object.entries(result.review_fields).map(([key, f]) => (
+                          <label key={key}>
+                            {labels[key]} · {f.status}
+                            <small>
+                              File {f.document}, page {f.page} · {f.method} · {f.quote}
+                            </small>
+                            <input
+                              aria-label={'Correct ' + labels[key]}
+                              maxLength={40}
+                              required
+                              value={edits[key] ?? f.value}
+                              onChange={(e) => setEdits({ ...edits, [key]: e.target.value })}
+                            />
+                            {f.status === 'Needs review' && (
+                              <small>
+                                Check the digits against the original. The scan or amount needs
+                                confirmation.
+                              </small>
+                            )}
+                          </label>
+                        ))}
+                        <button className="primary" disabled={busy}>
+                          Confirm changes and check again
+                        </button>
+                      </form>
+                    </details>
+                  )}
+                  {Object.entries(edits).some(([k, v]) => result.review_fields?.[k]?.value !== v) ? (
+                    <p role="status">Recheck your changes to see the updated balance.</p>
+                  ) : (
+                    <BillResult report={result} />
+                  )}
                   {result.notice_review && (
                     <section className="stack" ref={letter} tabIndex={-1}>
                       {result.held && (

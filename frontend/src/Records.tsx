@@ -15,6 +15,8 @@ import {
 import type { Analysis } from './api'
 import './records.css'
 import { Guided } from './Guided'
+import { Assistance, Settlement, CompareOrders } from './Assistance'
+import { ProductDemo } from './ProductDemo'
 import { Group } from './Group'
 import { Start, DocumentHelp, routes, type Route } from './Support'
 import { PolicyQuote } from './PolicyQuote'
@@ -909,11 +911,13 @@ export function Records() {
   const [live, setLive] = useState(false)
   const [connected, setConnected] = useState(true)
   const [route, setRoute] = useState(currentRoute)
+  const [menu, setMenu] = useState(false)
   const tab = routes[route]
   const [adding, setAdding] = useState(false)
   const [visited, setVisited] = useState<Set<Route>>(() => new Set([route]))
   function enter(next: Route, add = false) {
     setAdding(add)
+    setMenu(false)
     setRoute(next)
     setVisited((old) => new Set([...old, next]))
     window.scrollTo(0, 0)
@@ -947,7 +951,15 @@ export function Records() {
             </span>
             ClaimDesk
           </button>
-          <nav aria-label="Main navigation">
+          <button
+            className="outline as-menu"
+            aria-expanded={menu}
+            aria-controls="main-nav"
+            onClick={() => setMenu(!menu)}
+          >
+            {menu ? 'Close' : 'Menu'}
+          </button>
+          <nav id="main-nav" data-expanded={menu} aria-label="Main navigation">
             {(['home', 'group', 'check', 'library', 'calculator', 'question'] as const).map((key) => {
               return (
                 <button
@@ -971,6 +983,11 @@ export function Records() {
       </header>
       <main className="rc-wrap">
         {route === 'home' && <Start go={navigate} />}
+        {(route === 'hospital' || route === 'paid') && (
+          <Assistance mode={route} key={route} go={navigate} />
+        )}
+        {route === 'settlement' && <Settlement go={navigate} />}
+        {route === 'demo' && <ProductDemo go={navigate} />}
         {route === 'group' && <Group go={navigate} />}
         {(['bill', 'rejection'] as const).map(
           (k) =>
@@ -991,6 +1008,7 @@ export function Records() {
         )}
         <div hidden={tab !== 'Statement calculator'}>
           <EstimateForm live={live} />
+          {tab === 'Statement calculator' && <CompareOrders />}
         </div>
         {(tab === 'Question review' || tab === 'Policy library') && (
           <Lookup

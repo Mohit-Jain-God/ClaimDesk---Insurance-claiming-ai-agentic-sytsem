@@ -1,0 +1,208 @@
+.as-start {
+  background: white;
+  border: 1px solid #d6def2;
+  border-radius: 14px;
+  padding: 14px 19px;
+}
+.as-start summary {
+  cursor: pointer;
+  color: #3835a9;
+  font-weight: 600;
+}
+.as-start[open] summary {
+  margin-bottom: 18px;
+}
+.as-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+.as-page {
+  margin: 14px auto 42px;
+}
+.as-page h1 {
+  font-size: clamp(27px, 3vw, 38px);
+  letter-spacing: -0.04em;
+  line-height: 1.14;
+}
+.as-page :is(p, li, small),
+.as-start p {
+  line-height: 1.58;
+  overflow-wrap: anywhere;
+}
+.as-page ol {
+  padding-left: 22px;
+  display: grid;
+  gap: 13px;
+}
+.as-page ol li::marker {
+  color: #413cc0;
+  font-weight: 700;
+}
+.as-message {
+  background: #ebf7f5;
+  padding: 18px;
+  border-radius: 14px;
+  color: #09554d;
+}
+.as-flex {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.as-bar {
+  background: #ffbe62;
+  height: 15px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.as-bar span {
+  display: block;
+  height: 100%;
+  background: #4942cf;
+}
+.as-price {
+  font-size: clamp(22px, 2.8vw, 36px);
+  color: #00685e;
+  font-variant-numeric: tabular-nums;
+}
+.as-page .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rc-app .as-check {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+}
+.as-check input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.as-page .gc-link {
+  align-self: flex-start;
+}
+.as-page :is(input, select, textarea),
+.as-start textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+.as-page :is(button, summary),
+.as-start button {
+  min-height: 42px;
+}
+.as-page fieldset,
+.as-start fieldset,
+.as-grid > * {
+  min-width: 0;
+}
+.as-page .card {
+  overflow-wrap: anywhere;
+}
+.as-demo-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  color: #172c51;
+  cursor: pointer;
+}
+.as-demo-choice:is(:hover, :focus-visible) {
+  border-color: #4642bd;
+  background: #f7f8ff;
+}
+.as-demo-choice strong {
+  font-size: 18px;
+}
+.as-demo-choice small {
+  font-weight: 450;
+}
+.rc-app :is(input, select, button, summary, textarea, a):focus-visible {
+  outline: 3px solid #5148ca;
+  outline-offset: 3px;
+}
+@media (max-width: 800px) {
+  .as-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .as-page .card {
+    padding: 16px;
+  }
+  .as-page .row strong {
+    white-space: normal;
+  }
+}
+@media (max-width: 600px) {
+  .rc-app .rc-top nav button {
+    min-height: 44px;
+  }
+  .as-page button {
+    min-height: 44px;
+  }
+  .as-page .as-flex > * {
+    flex: 1 1 110px;
+  }
+}
+
+.rc-app .as-menu {
+  display: none;
+}
+.rc-app .as-start {
+  margin: 16px 0;
+}
+.rc-app .as-start summary::after {
+  content: '+';
+  float: right;
+}
+.rc-app .as-start[open] summary::after {
+  content: '−';
+}
+.rc-app .sp-tasks + .row {
+  margin: 20px 0 14px;
+}
+@media (max-width: 700px) {
+  .rc-app .rc-top .as-menu {
+    display: flex;
+    min-height: 44px;
+    padding: 8px 12px;
+    order: 2;
+  }
+  .rc-app .rc-top .mode {
+    order: 1;
+  }
+  .rc-app .rc-top #main-nav {
+    order: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .rc-app #main-nav[data-expanded='false'] {
+    display: none;
+  }
+  .rc-app .rc-top .brand {
+    font-size: 19px;
+  }
+  .rc-app header .rc-top {
+    gap: 6px;
+  }
+  .rc-app .sp-welcome {
+    padding: 22px;
+  }
+  .rc-app .sp-welcome p {
+    margin: 12px 0;
+  }
+  .rc-app .sp-tile {
+    min-height: auto;
+    padding: 16px;
+    gap: 9px;
+  }
+  .rc-app .sp-start {
+    gap: 8px;
+  }
+}

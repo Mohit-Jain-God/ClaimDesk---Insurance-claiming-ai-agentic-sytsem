@@ -473,7 +473,7 @@ async function localRead(files: File[]): Promise<ReadRecord[]> {
     )
   return data.records
 }
-async function sampleFiles() {
+export async function sampleFiles() {
   return Promise.all(
     ['estimate', 'report'].map(async (kind) => {
       const r = await fetch('/api/records/simulation/example/' + kind)
