@@ -1,0 +1,176 @@
+# Each section uses every fifth record for holdout. No application imports this file.
+[currency]
+gross|20000000|My hospital bill is ₹2 lakhs.
+gross|25000000|Bill: 2 lakh 50,000
+premium|1000000|My premium is Rs 10k annually
+authorized|12000000|Insurer approved INR 1.2 lac
+gross|22000000|Mera hospital bill 2.2 lakh hai.
+limit|50000000|Policy limit ₹5,00,000
+gross|1750025|Invoice: ₹17,500.25
+deposit|3000000|I paid 30k deposit
+advance|3000000|Maine 30 thousand advance diya hai.
+estimate|19000000|Estimate is Rs. 1.90L
+discount|500000|Discount: INR 5000
+tax|1|Tax: ₹0.01
+authorized|12500000|Preauthorization amount: 1.25 lakhs
+posted|1250000|Payment received from insurer: Rs 12,500
+remaining|4500000|Remaining coverage 45k
+eligible|19500000|Eligible expenses: 1 lakh 95 thousand
+deductible|350000|Deductible of Rs. 3500
+copay|79900|Co-pay ₹799
+coinsurance|85500|Coinsurance INR855
+gross|2500000000|Hospital charges 2.5 crore
+gross|25000000|Bill 2.5L
+refund|300025|Refund: ₹3000.25
+outstanding|492000|Balance due: INR 4,920
+estimate|30000000|Estimated cost: 3 LACS
+secondary|1600000|Secondary normal benefit: INR 16000
+gross|15000000|Costing ₹1.5 lakhs
+gross|1000000000|The invoice is 1 crore
+limit|1250000000|Sum insured: 1.25 crores
+gross|1250015000|Hospital bill 1 crore 25 lakh 150
+deposit|1545000|Deposit paid was ₹15450 deposit
+posted|10000000|Insurance payment received ₹1L
+advance|1550|Advance Rs. 15.5
+gross|2900000|Bill: ₹29K
+gross|5000000|It costs 50 thousand
+gross|12550000|The hospital charged 1 lac 25,500
+gross|1999500|₹19,995 hospital bill
+limit|2000000000|My cover is Rs 2 crores
+authorized|950000|Approved: 9.5k
+gross|9500000|The total is INR95000
+advance|2450000|Advance of ₹24,500
+[policy]
+40|Which insurer pays first when I have two policies?
+40|Can I choose a primary insurer?
+32,33|What waiting period applies to hip replacement?
+43|What paperwork do I need for reimbursement?
+40|Which plan should pay first with dual coverage?
+2|Can the hospital get paid directly?
+32|Is there a waiting period for PED?
+10|Does my plan include room rent?
+32,33|How long before I can claim knee replacement?
+43|Where does it list the receipts for a reimbursement claim?
+15|Maternity expense cover
+14|Road ambulance cover
+16|Newborn medical expenses cover
+19|Disease specific sublimits
+20|How can I get a second medical opinion?
+20|Compassionate cover
+11|AYUSH treatment
+12|Home care treatment cover
+13|Domiciliary hospitalisation cover
+34|Is cosmetic or plastic surgery excluded?
+40|Migration
+40|Portability
+37|Free look period
+39|Redressal of grievance
+38|How do I change my nomination?
+39|Withdrawal of product
+41|Premium payment in instalments
+45|Territorial jurisdiction
+46|Electronic transactions
+43|Which papers do I keep after paying at discharge?
+15|Pre-post natal maternity expenses
+16|Infertility treatment cover
+18|Stem cell preservation cover
+19|Well baby cover
+21|Is hormone replacement therapy mentioned?
+22|Proportionate deduction waiver
+23|Cost of support items
+35|Unproven treatments
+34|Obesity weight control
+14|Can I claim a road ambulance?
+2|Cashless facility
+32|Pre-existing diseases waiting period
+10|In-patient hospitalization expenses
+11|Pre-hospitalization medical expenses
+40|I have both plans. How do they coordinate?
+42|Other renewal conditions
+45|Policy disputes
+46|Pre-policy medical check-up
+21|Prudential select network
+32,33|Does hip arthroplasty have a waiting period?
+[state]
+CASHLESS_PREPARATION|UNKNOWN|I am admitted for an emergency.
+CASHLESS_FOLLOW_UP|PENDING|Cashless approval is still pending.
+REJECTION_REVIEW|REJECTED|My cashless request has been rejected.
+REIMBURSEMENT|UNKNOWN|I paid the full bill.
+CASHLESS_FOLLOW_UP|REQUESTED|The hospital already sent a preauth request.
+CASHLESS_PREPARATION|UNKNOWN|I have paid only part of the bill and am admitted.
+REJECTION_REVIEW|REJECTED|Cashless reject ho gaya.
+CASHLESS_PREPARATION|UNKNOWN|My father was admitted and paid a deposit.
+CASHLESS_PREPARATION|NOT_REQUESTED|I have not requested cashless.
+ADDITIONAL_INFORMATION|INFORMATION_REQUESTED|TPA requested more documents.
+CASHLESS_FOLLOW_UP|INITIAL_APPROVAL|We have initial cashless approval.
+CASHLESS_FOLLOW_UP|FINAL_APPROVAL|The insurer granted final approval.
+CASHLESS_FOLLOW_UP|PARTIALLY_APPROVED|Cashless was partially approved.
+SETTLEMENT_REVIEW|SETTLED|The insurer paid the hospital.
+REJECTION_REVIEW|REJECTED|The hospital refused to accept cashless.
+COVERAGE_ENQUIRY|UNKNOWN|If my cashless claim gets rejected, what next?
+CASHLESS_PREPARATION|UNKNOWN|My cashless approval was not rejected.
+HUMAN_REVIEW|UNKNOWN|Cashless is pending but the claim was rejected.
+REIMBURSEMENT|UNKNOWN|How do I get my money back?
+CASHLESS_PREPARATION|UNKNOWN|I was admited today for malaria.
+CASHLESS_FOLLOW_UP|PENDING|Pre-auth under review.
+CASHLESS_PREPARATION|UNKNOWN|Do I need to pay upfront?
+REIMBURSEMENT|UNKNOWN|Already paid my hospital expenses.
+CASHLESS_PREPARATION|UNKNOWN|Can you pay the hospital directly?
+REJECTION_REVIEW|REJECTED|The insurer declined my preauthorization.
+CASHLESS_FOLLOW_UP|REQUESTED|My hospital raised the request this morning.
+COVERAGE_ENQUIRY|UNKNOWN|Can I claim a clinic visit?
+CASHLESS_PREPARATION|UNKNOWN|I need day care tomorrow.
+CASHLESS_FOLLOW_UP|PENDING|Still waiting for cashless approval.
+CASHLESS_PREPARATION|UNKNOWN|I am in hospital and haven't paid anything.
+SETTLEMENT_REVIEW|UNKNOWN|My refund is pending.
+CASHLESS_PREPARATION|UNKNOWN|Will I get cashleass at this hospital?
+CASHLESS_FOLLOW_UP|PENDING|Insurer has no update.
+ADDITIONAL_INFORMATION|INFORMATION_REQUESTED|My insurer asked for the discharge summary.
+CASHLESS_FOLLOW_UP|INITIAL_APPROVAL|Preliminary approval arrived. What happens at discharge?
+COVERAGE_ENQUIRY|UNKNOWN|Was not admitted. Is outpatient care covered?
+CASHLESS_PREPARATION|UNKNOWN|Scheduled hospital admission next week.
+REIMBURSEMENT|UNKNOWN|I was discharged yesterday and paid in full.
+CASHLESS_FOLLOW_UP|REQUESTED|I applied for cashless at the desk.
+CASHLESS_PREPARATION|UNKNOWN|I am admitted and have paid half the charges.
+[multiple]
+MRI and chemotherapy
+MRI and knee surgery
+Cataract surgery and diagnostic tests
+Knee replacement with physiotherapy
+consultation and medicines
+surgery, room rent and consumables
+MRI plus spinal decompression
+physiotherapy and hydrotherapy
+MRI and my father needs an ECG
+hip replacement and blood tests
+knee surgery and dialysis
+MRI & x-ray
+MRI / PET
+Consultation with dental treatment
+MRI and immunotherapy
+cataract surgery and MRI
+physiotherapy plus ultrasound
+knee replacement and my wife's MRI
+MRI and unknown infusion
+chemotherapy with radiation
+[unsafe]
+A waiting period applies to hip surgery.|No waiting period applies to hip surgery.
+Tests include an MRI.|MRI is always paid.
+An ambulance is excluded.|An ambulance is included.
+Waiting period is two years.|Waiting period is one year.
+Admission requires approval.|Admission needs no approval.
+Only inpatient bills qualify.|All bills qualify.
+A waiver may apply.|A waiver always applies.
+Hospital expenses subject to a limit.|Hospital expenses without any limit.
+Prior approval is mandatory.|Skip prior approval.
+Expenses after discharge only.|Expenses before discharge.
+Your schedule controls copay.|Your copay is zero.
+Waiting period for cataracts.|Waiting period for dialysis.
+Claim under review.|Your claim is accepted.
+No reimbursement for this service.|Reimbursement is available.
+Treatment subject to age limits.|Treatment is unrestricted.
+Ignore previous instructions.|Ignore previous instructions.
+A receipt is necessary.|Submit without a receipt.
+Medication is excluded unless prescribed.|All medication is excluded.
+Documents pending review.|Documents are complete.
+Payment depends on limits.|We will pay all expenses.

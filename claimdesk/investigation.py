@@ -135,6 +135,10 @@ def context(clauses, i, offset):
 def follow(state):
     check_time(state)
     findings, tasks = [], []
+    order=review_guidance.coordination(state["clauses"],state["case"]["question"])
+    if order:
+        findings.append(order)
+        tasks.append("Confirm the permitted primary insurer and whether the other policy accepts a balance claim.")
     for i, offset in state["matches"]:
         clause = state["clauses"][i]
         kind, heading, _ = context(state["clauses"], i, offset)

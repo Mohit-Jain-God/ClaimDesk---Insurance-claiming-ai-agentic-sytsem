@@ -27,7 +27,7 @@ EDITIONS = [
         "HDFC ERGO",
         "my: Optima Secure",
         "HDFHLIP25041V062425",
-        "https://www.hdfcergo.com/docs/default-source/downloads/policy-wordings/health/optima-secure-revision-pw.pdf",
+        "https://customer-portal-assets.hdfcergo.com/assets/v2/docs/default-source/downloads/policy-wordings/health/optima-secure-revision/optima-secure-revision-pw-647504209314.pdf",
         "79662228bf4a304621c15fd76425f1fd8ac4ff915b688c9033f2ff3c210216e5",
     ],
 ]
@@ -47,6 +47,17 @@ def verify(raw, product, version, digest):
 def install(entry):
     insurer, product, version, url, digest = entry
     cache = ROOT / "local-output" / "issuer-downloads" / url.split("/")[-1]
+    if not cache.is_file() and cache.parent.exists():
+        # A new official URL can serve the same verified bytes.
+        cache = next(
+            (
+                p
+                for p in cache.parent.glob("*.pdf")
+                if p.stat().st_size <= 10 * 1024**2
+                and hashlib.sha256(p.read_bytes()).hexdigest() == digest
+            ),
+            cache,
+        )
     if cache.exists():
         raw = cache.read_bytes()
     else:
@@ -62,6 +73,17 @@ def install(entry):
     if not cache.exists():
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_bytes(raw)
+    db = records_directory() / "policies.sqlite"
+    if db.exists():
+        from . import policy
+
+        for old in policy.catalog(db):
+            if (
+                old["version"] == version
+                and old["profile"] == "verified_public"
+                and policy.original(old["id"], db) == raw
+            ):
+                return old["id"]
     return ingest(
         raw,
         Metadata(
@@ -82,6 +104,12 @@ if __name__ == "__main__":
         try:
             print(entry[0], entry[2], install(entry), flush=True)
         except (ValueError, httpx.HTTPError) as exc:
-            print(entry[0], str(exc), flush=True)
+            print(
+                entry[0],
+                entry[2],
+                str(exc),
+                "Retry or place the unchanged official PDF in local-output/issuer-downloads and rerun. Other editions remain available.",
+                flush=True,
+            )
             failed = True
     raise SystemExit(int(failed))

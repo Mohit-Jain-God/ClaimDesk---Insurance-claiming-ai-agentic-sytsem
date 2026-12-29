@@ -35,7 +35,22 @@ class ExpenseMention(Strict):
     excerpt: str
 
 
+class MoneyEvidence(Strict):
+    entity: str
+    original: str
+    span: str
+    start: int
+    end: int
+    paise: int | None
+    document: int | None
+    page: int | None
+    method: str
+    status: str
+    reason: str | None
+
+
 class UserIntent(Intent):
+    money: list[MoneyEvidence] = Field(default_factory=list)
     amounts_paise: list[int]
     expenses: list[ExpenseMention]
 

@@ -2,7 +2,7 @@
 
 import re
 
-from . import policy
+from . import claim_state, policy
 
 GENERAL = "General benefits question"
 
@@ -21,6 +21,8 @@ def suggested_topic(case):
         question,
         re.IGNORECASE,
     ):
+        return "clarify"
+    if not case.get("edition"):
         return "clarify"
     key = case["edition"]
     vector = policy.query_vector(key, question)
@@ -83,39 +85,67 @@ def identify(case):
     paid = paid and (
         not deposit or has(r"paid (?:the )?(?:full|final) bill|paid in full")
     )
-    denied = has(
-        r"(?:refused|denied|rejected|declined|no) cashless|cashless (?:request )?(?:(?:was|is|got) )?(?:refused|denied|rejected|declined|unavailable|not available)"
-    )
+    if has(
+        r"part(?:ial)?(?:ly)? (?:paid|of|payment)|paid (?:only )?(?:half|part|some|a portion)|if (?:i|we) (?:have )?paid"
+    ):
+        paid = False
+    state = claim_state.extract(text, setting, paid, unpaid, deposit)
+    denied = state["cashless"] == "REJECTED"
     outside = has(r"out[ -]of[ -]network|non[- ]network|not (?:in|a) (?:the )?network")
     # A person asking about an existing request needs a follow-up, not a second request.
-    follow_up = has(
-        r"(?:initial|provisional|preliminary|final) (?:cashless )?approval|(?:sent|submitted|raised) (?:the |a )?(?:cashless|pre[- ]?auth\w*) request|cashless (?:request )?(?:was |is |already )?(?:approved|pending|submitted)|waiting for (?:the )?(?:cashless )?approval"
-    )
+    follow_up = state["cashless"] not in {"UNKNOWN", "NOT_REQUESTED", "REJECTED"}
     wants_direct = has(
         r"cashless|pre[- ]?auth\w*|pay (?:the hospital )?directly|without paying|pay upfront"
     )
     wants_refund = has(r"reimburs\w*|money back|claim back|refund")
     if (
-        len(settings) > 1
+        state["conflict"]
+        or len(settings) > 1
+        or (
+            state["hypothetical"]
+            and not denied
+            and not follow_up
+            and has(r"rejected|declined|denied|refused")
+        )
         or (paid and unpaid)
         or (wants_direct and wants_refund and not (paid or denied))
     ):
         kind = "clarify"
+    elif denied:
+        kind = "alternative"
+    elif follow_up:
+        kind = "cashless"
     elif setting == "outpatient":
         kind = "outpatient"
     elif paid or wants_refund:
         kind = "reimbursement"
-    elif denied or outside:
+    elif outside:
         kind = "alternative"
-    elif follow_up:
-        kind = "cashless"
     elif has(r"(?:already |was |been |got )discharged|after discharge"):
         kind = "reimbursement"
     elif wants_direct or setting in {"admitted", "planned", "daycare"}:
         kind = "cashless"
     else:
         kind = suggested_topic(case)
+    state["journey"] = (
+        "HUMAN_REVIEW"
+        if state["conflict"] or len(settings) > 1
+        else "REJECTION_REVIEW"
+        if denied
+        else "ADDITIONAL_INFORMATION"
+        if state["cashless"] == "INFORMATION_REQUESTED"
+        else "SETTLEMENT_REVIEW"
+        if state["cashless"] == "SETTLED" or state["payment"] == "REFUND_PENDING"
+        else "CASHLESS_FOLLOW_UP"
+        if follow_up
+        else "REIMBURSEMENT"
+        if kind == "reimbursement"
+        else "CASHLESS_PREPARATION"
+        if kind == "cashless"
+        else "COVERAGE_ENQUIRY"
+    )
     return {
+        "state": state,
         "kind": kind,
         "setting": setting,
         "paid": bool(paid and not unpaid),
@@ -166,6 +196,27 @@ def next_action(route, findings):
         title = "How you claim depends on where you received care"
         action = "The next step depends on whether you stayed in hospital, visited a clinic or already paid the bill. The insurer must confirm which costs qualify."
         ask = "Which benefit applies to my visit and what is the next step to claim?"
+    state = route.get("state", {})
+    if state.get("conflict"):
+        title = "Check the latest written status"
+        action = (
+            "The details conflict. Check the latest message before taking another step."
+        )
+        ask = "What status does the latest insurer message show?"
+    elif state.get("cashless") in {"REQUESTED", "PENDING", "INFORMATION_REQUESTED"}:
+        title = "Follow up on the existing request"
+        action = "Ask the hospital insurance desk to follow up with the insurer or claims administrator. Check which documents are missing. Initial approval can change after the final bill."
+        ask = "Could you share my cashless request reference, current status and any pending documents? Who will follow up and when?"
+    elif state.get("journey") == "SETTLEMENT_REVIEW":
+        title = "Compare the settlement and hospital receipt"
+        action = "Check the amount actually received and whether your deposit or refund has been credited."
+        ask = "Please provide the settlement statement and a list of all credits and refunds."
+    elif route.get("denied"):
+        action += " A refusal of direct payment alone does not settle whether reimbursement is available."
+        ask = "Please share the written reason, the relevant policy clause and any missing records. Can I request reconsideration or apply for reimbursement?"
+    elif state.get("hypothetical") and kind == "clarify":
+        title = "Check whether a decision has been made"
+        ask = "Has the hospital received a written decision or are you asking about a possible refusal?"
     return {
         "kind": kind,
         "setting": setting,

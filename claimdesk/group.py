@@ -120,6 +120,7 @@ class Inquiry(Input):
 
 
 class Reply(Target):
+    reviewed: bool | None = None
     reply: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1200)
     ]
@@ -400,7 +401,11 @@ async def investigate(body: Target, request: Request):
 @router.post("/reply")
 def reply(body: Reply, request: Request):
     with store(True) as db:
-        current(db, request, "insurer")
+        officer = current(db, request, "insurer")
+        if body.reviewed is False:
+            raise HTTPException(
+                422, "Check the evidence and review the response first."
+            )
         if (
             db.execute(
                 "UPDATE reviews SET reply=?, answered=? WHERE id=? AND reply IS NULL",
@@ -409,6 +414,11 @@ def reply(body: Reply, request: Request):
             != 1
         ):
             raise HTTPException(409, "Review no longer open. Refresh the queue.")
+        if body.reviewed:
+            db.execute(
+                "INSERT INTO reviewer_confirmations(review,officer,checked) VALUES(?,?,?)",
+                (body.id, officer["id"], now()),
+            )
     return {"ok": True}
 
 

@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import document_review, group, guided, records
+from . import assistance, document_review, group, guided, records
 from .analysis import Inputs, Result, analyze
 from .cases import Store
 from .cases import router as cases
@@ -28,6 +28,7 @@ app = FastAPI(title="ClaimDesk", docs_url=None, redoc_url=None)
 MAX_FILE = 5 * 1024 * 1024
 app.include_router(router)
 app.include_router(records.router)
+app.include_router(assistance.router)
 app.include_router(guided.router)
 app.include_router(document_review.router)
 app.include_router(group.router)

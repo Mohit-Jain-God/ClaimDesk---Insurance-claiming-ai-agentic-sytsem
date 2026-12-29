@@ -274,3 +274,20 @@ GAPS = {
     "contact": "Confirm the claims contact on the member’s policy certificate or with HR.",
     "exclusions": "Check the relevant exclusions and waiting periods manually.",
 }
+
+
+def coordination(clauses, question):
+    if not policy.MULTIPLE.search(question):
+        return None
+    source = passage(
+        clauses,
+        r"multiple policies.{0,350}(?:settlement|primary|indemnity|right to|choose)",
+    )
+    if not source:
+        return None
+    return finding(
+        "coordination",
+        "Which plan pays first",
+        "Check the multiple policies clause for the right to choose an insurer, the applicable limits and how to claim the unpaid balance. Confirm the order before estimating costs.",
+        source,
+    )
